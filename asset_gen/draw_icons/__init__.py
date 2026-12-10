@@ -1,0 +1,18 @@
+from .colors import DRAWERS as COLOR_DRAWERS
+from .animals import DRAWERS as ANIMAL_DRAWERS
+from .fruits import DRAWERS as FRUIT_DRAWERS
+from .numbers import DRAWERS as NUMBER_DRAWERS
+from .body import DRAWERS as BODY_DRAWERS
+from .food import DRAWERS as FOOD_DRAWERS
+from .vehicles import DRAWERS as VEHICLE_DRAWERS
+from .furniture import DRAWERS as FURNITURE_DRAWERS
+
+DRAWERS = {}
+DRAWERS.update(COLOR_DRAWERS)
+DRAWERS.update(ANIMAL_DRAWERS)
+DRAWERS.update(FRUIT_DRAWERS)
+DRAWERS.update(NUMBER_DRAWERS)
+DRAWERS.update(BODY_DRAWERS)
+DRAWERS.update(FOOD_DRAWERS)
+DRAWERS.update(VEHICLE_DRAWERS)
+DRAWERS.update(FURNITURE_DRAWERS)

@@ -1,0 +1,9 @@
+[project]
+name = "drawing-engine"
+version = "0.1.0"
+description = "Parameterized sticker/icon drawing engine for learnEnglish cards"
+requires-python = ">=3.10"
+dependencies = ["Pillow>=10.0.0"]
+
+[tool.setuptools.packages.find]
+include = ["asset_gen*"]
