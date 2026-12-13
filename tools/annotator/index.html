@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>face_front annotator</title>
+  <link rel="stylesheet" href="/style.css?v=20261212c" />
+</head>
+<body>
+  <header>
+    <h1>face_front 标定 / 捏造</h1>
+    <div id="guide">请先选择物种，再载入参考图或导入 JSON</div>
+    <div class="controls">
+      <label class="species">物种
+        <select id="species" title="画牛还是画猪？先选这里">
+          <option value="cow">牛 Cow</option>
+          <option value="pig">猪 Pig</option>
+        </select>
+      </label>
+      <label class="file">载入图片<input id="file" type="file" accept="image/*" hidden /></label>
+      <label class="file">导入 JSON<input id="import-json" type="file" accept="application/json,.json" hidden /></label>
+      <select id="spec-select" title="已保存的标定">
+        <option value="">— 已存标定 —</option>
+      </select>
+      <button id="load-spec" disabled>载入标定</button>
+      <button id="export-json" disabled>导出 JSON</button>
+      <button id="undo" disabled>撤销</button>
+      <button id="reset" disabled>清空点</button>
+      <button id="done" class="primary" disabled>完成并出图</button>
+      <button id="apply-le" class="apply" disabled title="按当前物种写入 animals3 对应格子">保存到 learnEnglish</button>
+    </div>
+  </header>
+  <main>
+    <section class="pane">
+      <h2>参考 · 点击标定</h2>
+      <div id="canvas-wrap"><canvas id="canvas"></canvas></div>
+    </section>
+    <section class="pane">
+      <h2>引擎结果</h2>
+      <img id="result" class="result" alt="render will appear here" />
+    </section>
+  </main>
+  <p class="hint">牛：点位标定。猪：部件拖拽捏造（耳根/耳尖、眼、鼻、头底）— 拖什么画什么。「保存到 learnEnglish」写入对应格子。</p>
+  <div id="status"></div>
+  <script src="/sculpt.js?v=20261212c"></script>
+  <script src="/app.js?v=20261212c"></script>
+</body>
+</html>

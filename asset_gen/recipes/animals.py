@@ -1,7 +1,8 @@
 """Farm and ocean animal recipes on the Cell + primitive kit.
 
-Side views face right. Land animals sit on ``ground_shadow``; ocean
-animals use the same soft elliptical shadow, tucked under the body.
+Farm Friends: side views facing right, using the farm parts kit
+(thick leg columns joined at the hip). Ocean animals stay side-view
+with a soft shadow under the body.
 Fish is intentionally absent — Pet Friends already draws it.
 """
 
@@ -10,6 +11,7 @@ import math
 from ..colors import FILLS
 from ..draw_common import mix
 from ..geom.cell import Cell
+from ..parts.farm import quad_stance, stub_feet
 from ..primitives import (
     bent_limb,
     blob,
@@ -41,209 +43,208 @@ def _eye(draw, cell, center, radius=0.05):
     )
 
 
-def _quad_legs(draw, cell, xs, y, length, thickness, fill):
-    for x in xs:
-        capsule(draw, cell, (x, y), length, thickness, fill, axis="y")
-
-
-def _hooves(draw, cell, xs, y, fill):
-    hoof = mix(fill, cell.tokens.INK, 0.55)
-    for x in xs:
-        blob(draw, cell, (x, y), (0.075, 0.045), hoof, outline=False)
-
-
 def recipe_cow(draw, box):
+    """Side cow: thick column legs under a blocky spotted body."""
     cell = Cell.from_box(box)
     fill = FILLS["item_cow"]
     ink = cell.tokens.INK
     spot = mix(fill, ink, 0.78)
-    ground_shadow(draw, cell, footprint_width=0.82, y=0.84)
-    legs = (-0.36, -0.14, 0.16, 0.4)
-    _quad_legs(draw, cell, legs, 0.5, 0.46, 0.13, fill)
-    _hooves(draw, cell, legs, 0.72, fill)
-    capsule_between(draw, cell, (-0.5, 0.0), (-0.7, 0.38), 0.08, fill)
-    blob(draw, cell, (-0.72, 0.46), (0.1, 0.12), spot, outline=False)
-    # Blocky side body: low head, deep belly, room for horns and an udder.
+    ground_shadow(draw, cell, footprint_width=0.86, y=0.86)
+    # Legs first so the belly covers the hip joins.
+    quad_stance(
+        draw,
+        cell,
+        (-0.34, -0.1, 0.18, 0.42),
+        hip_y=0.28,
+        foot_y=0.78,
+        thickness=0.22,
+        fill=fill,
+    )
+    capsule_between(draw, cell, (-0.48, 0.02), (-0.72, 0.4), 0.1, fill)
+    blob(draw, cell, (-0.74, 0.48), (0.11, 0.13), spot, outline=False)
     poly(
         draw,
         cell,
         [
-            (0.86, 0.02),
-            (0.68, -0.1),
-            (0.5, -0.32),
-            (0.28, -0.2),
-            (0.02, -0.32),
-            (-0.38, -0.22),
-            (-0.56, 0.02),
-            (-0.4, 0.28),
-            (0.02, 0.36),
-            (0.38, 0.28),
-            (0.62, 0.14),
-            (0.86, 0.12),
+            (0.88, 0.0),
+            (0.7, -0.12),
+            (0.52, -0.34),
+            (0.28, -0.22),
+            (0.02, -0.34),
+            (-0.4, -0.24),
+            (-0.58, 0.0),
+            (-0.42, 0.32),
+            (0.02, 0.4),
+            (0.4, 0.32),
+            (0.64, 0.16),
+            (0.88, 0.14),
         ],
         fill,
         samples_per_seg=6,
     )
-    blob(draw, cell, (0.06, 0.3), (0.14, 0.1), PINK, outline=False)
-    blob(draw, cell, (0.84, 0.06), (0.1, 0.07), PINK)
-    dots(draw, cell, [(0.8, 0.05), (0.9, 0.07)], 0.018, ink)
-    capsule_between(draw, cell, (0.4, -0.28), (0.28, -0.58), 0.07, HORN)
-    capsule_between(draw, cell, (0.52, -0.3), (0.62, -0.6), 0.07, HORN)
-    blob(draw, cell, (0.3, -0.28), (0.08, 0.06), fill)
+    blob(draw, cell, (0.06, 0.34), (0.15, 0.11), PINK, outline=False)
+    blob(draw, cell, (0.84, 0.04), (0.11, 0.08), PINK)
+    dots(draw, cell, [(0.8, 0.03), (0.9, 0.05)], 0.018, ink)
+    capsule_between(draw, cell, (0.4, -0.3), (0.26, -0.62), 0.08, HORN)
+    capsule_between(draw, cell, (0.54, -0.32), (0.66, -0.64), 0.08, HORN)
+    blob(draw, cell, (0.3, -0.3), (0.09, 0.07), fill)
     for center, radii in (
-        ((-0.22, -0.08), (0.14, 0.1)),
-        ((0.12, 0.06), (0.1, 0.08)),
-        ((-0.4, 0.1), (0.09, 0.07)),
-        ((0.36, -0.02), (0.07, 0.06)),
+        ((-0.22, -0.08), (0.15, 0.11)),
+        ((0.12, 0.06), (0.11, 0.09)),
+        ((-0.4, 0.1), (0.1, 0.08)),
+        ((0.36, -0.02), (0.08, 0.07)),
     ):
         blob(draw, cell, center, radii, spot, outline=False)
-    _eye(draw, cell, (0.6, -0.16), 0.05)
+    highlight(draw, cell, (-0.08, -0.18), (0.12, 0.08), fill, amount=0.28)
+    _eye(draw, cell, (0.6, -0.16), 0.052)
 
 
 def recipe_pig(draw, box):
+    """Side pig: chunky barrel, disk snout, stubby thick legs."""
     cell = Cell.from_box(box)
     fill = FILLS["item_pig"]
     ink = cell.tokens.INK
     snout = mix(fill, ink, 0.16)
-    ground_shadow(draw, cell, footprint_width=0.76, y=0.84)
-    legs = (-0.32, -0.08, 0.28, 0.5)
-    _quad_legs(draw, cell, legs, 0.5, 0.34, 0.15, fill)
-    _hooves(draw, cell, legs, 0.66, fill)
-    # Round barrel with a snout bump; the curl sits on the rump afterward.
+    ground_shadow(draw, cell, footprint_width=0.8, y=0.86)
+    quad_stance(
+        draw,
+        cell,
+        (-0.3, -0.06, 0.28, 0.5),
+        hip_y=0.3,
+        foot_y=0.74,
+        thickness=0.24,
+        fill=fill,
+    )
     poly(
         draw,
         cell,
         [
-            (0.84, 0.06),
-            (0.62, -0.14),
-            (0.38, -0.3),
-            (0.05, -0.34),
-            (-0.32, -0.22),
-            (-0.52, 0.06),
-            (-0.36, 0.34),
-            (0.08, 0.4),
-            (0.42, 0.3),
-            (0.68, 0.18),
-            (0.88, 0.12),
+            (0.86, 0.04),
+            (0.64, -0.16),
+            (0.4, -0.32),
+            (0.05, -0.36),
+            (-0.34, -0.24),
+            (-0.54, 0.04),
+            (-0.38, 0.36),
+            (0.08, 0.42),
+            (0.44, 0.32),
+            (0.7, 0.18),
+            (0.9, 0.12),
         ],
         fill,
         samples_per_seg=6,
     )
+    poly(draw, cell, [(0.16, -0.16), (0.0, -0.52), (0.38, -0.2)], fill, smooth=False)
     poly(
         draw,
         cell,
-        [(0.16, -0.16), (0.02, -0.5), (0.36, -0.2)],
-        fill,
-        smooth=False,
-    )
-    poly(
-        draw,
-        cell,
-        [(0.16, -0.22), (0.1, -0.4), (0.3, -0.24)],
+        [(0.16, -0.22), (0.08, -0.42), (0.3, -0.24)],
         mix(fill, PINK, 0.45),
         smooth=False,
     )
-    ring(draw, cell, (-0.58, -0.02), 0.13, 0.065, fill, mix(fill, WHITE, 0.55))
-    blob(draw, cell, (0.74, 0.06), (0.16, 0.12), snout)
-    dots(draw, cell, [(0.68, 0.06), (0.8, 0.07)], 0.022, ink)
-    highlight(draw, cell, (-0.12, -0.12), (0.16, 0.12), fill)
-    _eye(draw, cell, (0.48, -0.12), 0.05)
+    ring(draw, cell, (-0.58, -0.02), 0.14, 0.07, fill, mix(fill, WHITE, 0.55))
+    blob(draw, cell, (0.76, 0.06), (0.18, 0.14), snout)
+    dots(draw, cell, [(0.7, 0.06), (0.84, 0.07)], 0.024, ink)
+    highlight(draw, cell, (-0.1, -0.12), (0.16, 0.12), fill)
+    _eye(draw, cell, (0.48, -0.12), 0.052)
 
 
 def recipe_horse(draw, box):
+    """Side horse: long neck/face, mane, taller thicker legs."""
     cell = Cell.from_box(box)
     fill = FILLS["item_horse"]
     ink = cell.tokens.INK
     mane = mix(fill, ink, 0.5)
-    ground_shadow(draw, cell, footprint_width=0.8, y=0.86)
-    legs = (-0.38, -0.14, 0.18, 0.4)
-    _quad_legs(draw, cell, legs, 0.42, 0.58, 0.12, fill)
-    _hooves(draw, cell, legs, 0.7, fill)
+    ground_shadow(draw, cell, footprint_width=0.84, y=0.88)
+    quad_stance(
+        draw,
+        cell,
+        (-0.36, -0.12, 0.2, 0.42),
+        hip_y=0.18,
+        foot_y=0.8,
+        thickness=0.2,
+        fill=fill,
+    )
     poly(
         draw,
         cell,
-        [(-0.42, -0.06), (-0.76, -0.08), (-0.7, 0.4), (-0.52, 0.36), (-0.46, 0.08)],
+        [(-0.42, -0.06), (-0.78, -0.08), (-0.72, 0.42), (-0.52, 0.38), (-0.46, 0.08)],
         mane,
         samples_per_seg=5,
     )
-    # Long face and neck — the mane and tail carry the horse cue.
     poly(
         draw,
         cell,
         [
-            (0.9, -0.18),
-            (0.7, -0.28),
-            (0.54, -0.52),
-            (0.36, -0.38),
-            (0.16, -0.2),
-            (-0.12, -0.28),
-            (-0.46, -0.12),
-            (-0.54, 0.1),
-            (-0.18, 0.22),
-            (0.22, 0.24),
+            (0.92, -0.18),
+            (0.72, -0.28),
+            (0.54, -0.54),
+            (0.36, -0.4),
+            (0.16, -0.22),
+            (-0.12, -0.3),
+            (-0.48, -0.14),
+            (-0.56, 0.1),
+            (-0.18, 0.24),
+            (0.22, 0.26),
             (0.42, 0.04),
             (0.5, -0.14),
-            (0.68, -0.1),
-            (0.9, -0.06),
+            (0.7, -0.1),
+            (0.92, -0.06),
         ],
         fill,
         samples_per_seg=6,
     )
-    # Crest stays on the neck so it reads as a mane, not a saddle.
     poly(
         draw,
         cell,
         [
-            (0.5, -0.46),
-            (0.36, -0.66),
-            (0.24, -0.4),
-            (0.1, -0.56),
-            (0.0, -0.3),
-            (0.14, -0.26),
-            (0.3, -0.34),
-            (0.44, -0.38),
+            (0.5, -0.48),
+            (0.36, -0.68),
+            (0.24, -0.42),
+            (0.1, -0.58),
+            (0.0, -0.32),
+            (0.14, -0.28),
+            (0.3, -0.36),
+            (0.44, -0.4),
         ],
         mane,
         smooth=False,
     )
-    poly(draw, cell, [(0.4, -0.4), (0.32, -0.66), (0.52, -0.44)], fill, smooth=False)
-    blob(draw, cell, (0.72, -0.28), (0.045, 0.12), mix(fill, WHITE, 0.62), outline=False)
-    highlight(draw, cell, (-0.22, -0.18), (0.08, 0.05), fill, amount=0.28)
-    dots(draw, cell, [(0.84, -0.12)], 0.02, ink)
-    _eye(draw, cell, (0.58, -0.32), 0.045)
+    poly(draw, cell, [(0.4, -0.42), (0.32, -0.68), (0.52, -0.46)], fill, smooth=False)
+    blob(draw, cell, (0.74, -0.28), (0.05, 0.13), mix(fill, WHITE, 0.62), outline=False)
+    highlight(draw, cell, (-0.22, -0.18), (0.09, 0.06), fill, amount=0.28)
+    dots(draw, cell, [(0.86, -0.12)], 0.02, ink)
+    _eye(draw, cell, (0.58, -0.32), 0.048)
 
 
 def recipe_duck(draw, box):
+    """Side duck: round body/head, flat bill, short stub feet (no T-sticks)."""
     cell = Cell.from_box(box)
     fill = FILLS["item_duck"]
     ink = cell.tokens.INK
-    ground_shadow(draw, cell, footprint_width=0.62, y=0.8)
-    for x in (-0.02, 0.22):
-        capsule(draw, cell, (x, 0.5), 0.18, 0.07, BILL, axis="y")
-        capsule(draw, cell, (x, 0.58), 0.18, 0.05, BILL, axis="x")
+    ground_shadow(draw, cell, footprint_width=0.66, y=0.82)
+    stub_feet(draw, cell, (0.0, 0.24), y=0.42, fill=BILL, length=0.22, thickness=0.12)
     poly(
         draw,
         cell,
-        [(-0.38, 0.02), (-0.62, -0.06), (-0.58, 0.16), (-0.32, 0.14)],
+        [(-0.38, 0.02), (-0.64, -0.06), (-0.6, 0.16), (-0.32, 0.14)],
         fill,
         smooth=False,
     )
-    capsule_between(draw, cell, (0.1, 0.02), (0.3, -0.2), 0.18, fill)
-    # Separate round body and head — a single poly collapsed into a diamond.
-    blob(draw, cell, (-0.08, 0.12), (0.4, 0.28), fill)
-    blob(draw, cell, (0.34, -0.32), (0.22, 0.2), fill)
-    blob(draw, cell, (-0.06, 0.1), (0.18, 0.12), mix(fill, ink, 0.16), outline=False)
-    # Flat orange bill — the duck cue against the round yellow body.
+    capsule_between(draw, cell, (0.08, 0.02), (0.3, -0.22), 0.2, fill)
+    blob(draw, cell, (-0.06, 0.12), (0.42, 0.3), fill)
+    blob(draw, cell, (0.34, -0.32), (0.24, 0.22), fill)
+    blob(draw, cell, (-0.04, 0.1), (0.18, 0.12), mix(fill, ink, 0.16), outline=False)
     poly(
         draw,
         cell,
-        [(0.46, -0.38), (0.9, -0.34), (0.92, -0.2), (0.46, -0.22)],
+        [(0.46, -0.38), (0.92, -0.34), (0.94, -0.18), (0.46, -0.2)],
         BILL,
         smooth=False,
     )
-    dots(draw, cell, [(0.78, -0.28)], 0.016, ink)
-    highlight(draw, cell, (0.22, -0.4), (0.08, 0.06), fill)
-    _eye(draw, cell, (0.4, -0.32), 0.048)
+    dots(draw, cell, [(0.8, -0.28)], 0.016, ink)
+    highlight(draw, cell, (0.22, -0.4), (0.09, 0.07), fill)
+    _eye(draw, cell, (0.4, -0.32), 0.05)
 
 
 def recipe_whale(draw, box):
