@@ -12,6 +12,7 @@ from .school import DRAWERS as SCHOOL_DRAWERS
 from .nature import DRAWERS as NATURE_DRAWERS
 from .kitchen import DRAWERS as KITCHEN_DRAWERS
 from .toys import DRAWERS as TOYS_DRAWERS
+from .places import DRAWERS as PLACE_DRAWERS
 
 DRAWERS = {}
 DRAWERS.update(COLOR_DRAWERS)
@@ -28,3 +29,4 @@ DRAWERS.update(SCHOOL_DRAWERS)
 DRAWERS.update(NATURE_DRAWERS)
 DRAWERS.update(KITCHEN_DRAWERS)
 DRAWERS.update(TOYS_DRAWERS)
+DRAWERS.update(PLACE_DRAWERS)
