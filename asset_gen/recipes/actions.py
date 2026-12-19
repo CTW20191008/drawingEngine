@@ -2,6 +2,7 @@
 
 from ..draw_common import mix
 from ..geom.cell import Cell
+from ..parts import child_face
 from ..primitives import bent_limb, blob, capsule_between, ground_shadow, poly
 
 WHITE = (255, 255, 255)
@@ -9,22 +10,6 @@ INK = (40, 36, 32)
 SKIN = (240, 200, 168)
 HAIR = (72, 48, 36)
 SHOE = (56, 64, 80)
-
-
-def _face(draw, cell, center, scale=1.0, sleep=False, sing=False):
-    cx, cy = center
-    blob(draw, cell, (cx, cy), 0.16 * scale, SKIN)
-    blob(draw, cell, (cx, cy - 0.1 * scale), (0.15 * scale, 0.08 * scale), HAIR, outline=False)
-    if sleep:
-        poly(draw, cell, [(cx - 0.06 * scale, cy), (cx - 0.02 * scale, cy)], INK, closed=False, smooth=False)
-        poly(draw, cell, [(cx + 0.02 * scale, cy), (cx + 0.06 * scale, cy)], INK, closed=False, smooth=False)
-    else:
-        blob(draw, cell, (cx - 0.05 * scale, cy - 0.01 * scale), 0.018 * scale, INK, outline=False)
-        blob(draw, cell, (cx + 0.05 * scale, cy - 0.01 * scale), 0.018 * scale, INK, outline=False)
-    if sing:
-        blob(draw, cell, (cx, cy + 0.06 * scale), (0.03 * scale, 0.025 * scale), (196, 72, 72), outline=False)
-    elif not sleep:
-        poly(draw, cell, [(cx - 0.03 * scale, cy + 0.06 * scale), (cx + 0.03 * scale, cy + 0.06 * scale)], mix(SKIN, INK, 0.35), closed=False, smooth=False)
 
 
 def recipe_run(draw, box):
@@ -70,7 +55,7 @@ def recipe_jump(draw, box):
     shirt = (56, 148, 196)
     pants = (232, 140, 56)
     ground_shadow(draw, cell, footprint_width=0.45, y=0.92)
-    _face(draw, cell, (0.0, -0.52))
+    child_face(draw, cell, (0.0, -0.52))
     capsule_between(draw, cell, (0.0, -0.32), (0.0, 0.08), 0.22, shirt)
     bent_limb(draw, cell, (-0.08, -0.22), (-0.32, -0.42), (-0.22, -0.62), 0.08, SKIN)
     bent_limb(draw, cell, (0.08, -0.22), (0.32, -0.42), (0.22, -0.62), 0.08, SKIN)
@@ -121,7 +106,7 @@ def recipe_sit(draw, box):
     poly(draw, cell, [(0.22, -0.22), (0.34, -0.22), (0.34, 0.3), (0.22, 0.3)], chair, smooth=False)
     poly(draw, cell, [(-0.24, 0.3), (-0.18, 0.3), (-0.18, 0.68), (-0.24, 0.68)], mix(chair, INK, 0.15), smooth=False)
     poly(draw, cell, [(0.22, 0.3), (0.28, 0.3), (0.28, 0.68), (0.22, 0.68)], mix(chair, INK, 0.15), smooth=False)
-    _face(draw, cell, (-0.02, -0.42))
+    child_face(draw, cell, (-0.02, -0.42))
     capsule_between(draw, cell, (-0.02, -0.22), (-0.02, 0.12), 0.22, shirt)
     bent_limb(draw, cell, (-0.1, -0.1), (-0.28, 0.02), (-0.22, 0.16), 0.08, SKIN)
     bent_limb(draw, cell, (0.06, -0.1), (0.16, 0.04), (0.08, 0.16), 0.08, SKIN)
@@ -140,7 +125,7 @@ def recipe_eat(draw, box):
     pants = (72, 96, 140)
     food = (220, 72, 64)
     ground_shadow(draw, cell, footprint_width=0.55, y=0.9)
-    _face(draw, cell, (0.0, -0.42))
+    child_face(draw, cell, (0.0, -0.42))
     capsule_between(draw, cell, (0.0, -0.22), (0.0, 0.16), 0.22, shirt)
     bent_limb(draw, cell, (-0.08, -0.1), (-0.22, 0.08), (-0.12, 0.2), 0.08, SKIN)
     # Arm bringing food to mouth
@@ -160,7 +145,7 @@ def recipe_drink(draw, box):
     cup = (236, 236, 240)
     juice = (240, 140, 48)
     ground_shadow(draw, cell, footprint_width=0.55, y=0.9)
-    _face(draw, cell, (-0.04, -0.4))
+    child_face(draw, cell, (-0.04, -0.4))
     capsule_between(draw, cell, (-0.02, -0.2), (-0.02, 0.16), 0.22, shirt)
     bent_limb(draw, cell, (-0.1, -0.08), (-0.24, 0.08), (-0.14, 0.2), 0.08, SKIN)
     bent_limb(draw, cell, (0.06, -0.1), (0.22, -0.16), (0.18, -0.32), 0.08, SKIN)
@@ -184,7 +169,7 @@ def recipe_sleep(draw, box):
     poly(draw, cell, [(-0.62, 0.42), (-0.54, 0.42), (-0.54, 0.68), (-0.62, 0.68)], mix(bed, INK, 0.15), smooth=False)
     poly(draw, cell, [(0.54, 0.42), (0.62, 0.42), (0.62, 0.68), (0.54, 0.68)], mix(bed, INK, 0.15), smooth=False)
     blob(draw, cell, (-0.42, 0.08), (0.18, 0.1), pillow)
-    _face(draw, cell, (-0.38, -0.02), scale=0.9, sleep=True)
+    child_face(draw, cell, (-0.38, -0.02), scale=0.9, sleep=True)
     # Body under blanket
     poly(draw, cell, [(-0.22, -0.02), (0.55, 0.02), (0.58, 0.28), (-0.18, 0.28)], blanket, smooth=True)
     poly(draw, cell, [(-0.1, 0.08), (0.4, 0.1)], mix(blanket, WHITE, 0.25), closed=False, smooth=False)
@@ -200,7 +185,7 @@ def recipe_read(draw, box):
     book = (196, 72, 64)
     page = (248, 244, 232)
     ground_shadow(draw, cell, footprint_width=0.6, y=0.9)
-    _face(draw, cell, (0.0, -0.48))
+    child_face(draw, cell, (0.0, -0.48))
     capsule_between(draw, cell, (0.0, -0.28), (0.0, 0.1), 0.22, shirt)
     # Arms holding book
     bent_limb(draw, cell, (-0.08, -0.14), (-0.28, 0.02), (-0.18, 0.16), 0.08, SKIN)
@@ -221,7 +206,7 @@ def recipe_play(draw, box):
     pants = (56, 96, 168)
     ball = (240, 196, 48)
     ground_shadow(draw, cell, footprint_width=0.75, y=0.9)
-    _face(draw, cell, (-0.18, -0.42))
+    child_face(draw, cell, (-0.18, -0.42))
     capsule_between(draw, cell, (-0.16, -0.22), (-0.12, 0.14), 0.22, shirt)
     bent_limb(draw, cell, (-0.22, -0.1), (-0.4, 0.02), (-0.32, 0.16), 0.08, SKIN)
     bent_limb(draw, cell, (-0.08, -0.1), (0.08, 0.02), (0.02, 0.16), 0.08, SKIN)
@@ -240,7 +225,7 @@ def recipe_sing(draw, box):
     pants = (72, 88, 140)
     note = (56, 56, 64)
     ground_shadow(draw, cell, footprint_width=0.55, y=0.9)
-    _face(draw, cell, (0.0, -0.42), sing=True)
+    child_face(draw, cell, (0.0, -0.42), sing=True)
     capsule_between(draw, cell, (0.0, -0.22), (0.0, 0.16), 0.22, shirt)
     bent_limb(draw, cell, (-0.08, -0.1), (-0.28, -0.22), (-0.22, -0.4), 0.08, SKIN)
     bent_limb(draw, cell, (0.08, -0.1), (0.26, 0.02), (0.18, 0.16), 0.08, SKIN)
@@ -264,7 +249,7 @@ def recipe_dance(draw, box):
     shirt = (232, 96, 140)
     pants = (72, 72, 168)
     ground_shadow(draw, cell, footprint_width=0.7, y=0.9)
-    _face(draw, cell, (0.0, -0.48))
+    child_face(draw, cell, (0.0, -0.48))
     capsule_between(draw, cell, (0.0, -0.28), (0.0, 0.1), 0.22, shirt)
     # Arms wide and high, classic dance pose
     bent_limb(draw, cell, (-0.08, -0.18), (-0.34, -0.34), (-0.5, -0.22), 0.08, SKIN)
@@ -289,7 +274,7 @@ def recipe_swim(draw, box):
     # Water, with the swimmer lying in it
     poly(draw, cell, [(-0.85, -0.02), (0.85, -0.02), (0.85, 0.62), (-0.85, 0.62)], water, smooth=False, outline=False)
     # Swimmer horizontal, head above the waterline
-    _face(draw, cell, (-0.42, -0.16), scale=0.85)
+    child_face(draw, cell, (-0.42, -0.16), scale=0.85)
     capsule_between(draw, cell, (-0.28, -0.02), (0.22, 0.04), 0.18, suit)
     # Stroke arm above water
     bent_limb(draw, cell, (-0.18, -0.06), (-0.06, -0.28), (0.14, -0.34), 0.07, SKIN)

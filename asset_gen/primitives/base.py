@@ -16,3 +16,10 @@ def outline_style(cell, fill, outline):
         return None, 0
     color = mix(fill, cell.tokens.INK, EDGE_MIX) if outline is True else outline
     return color, cell.stroke_width()
+
+
+def stroke_px(cell, width=None):
+    """Pixel stroke. ``width=None`` uses the token; a number is normalized."""
+    if width is None:
+        return cell.stroke_width()
+    return max(1, int(round(cell.map_radius(width))))

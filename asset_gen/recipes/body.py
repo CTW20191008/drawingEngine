@@ -1,8 +1,11 @@
 """Body-part recipes on the expanded primitive kit."""
 
-from ..colors import FILLS
+from ..colors import FILLS, INK
+from ..draw_common import mix
 from ..geom.cell import Cell
+from ..parts.sticker import sticker_shadow
 from ..primitives import (
+    arc,
     bent_limb,
     blob,
     capsule,
@@ -13,6 +16,10 @@ from ..primitives import (
     poly,
     toe_tips,
 )
+
+
+def _edge(fill):
+    return mix(fill, INK, 0.36)
 
 
 def recipe_hand(draw, box):
@@ -104,3 +111,139 @@ def recipe_leg(draw, box):
         samples_per_seg=5,
     )
     highlight(draw, cell, (-0.05, -0.5), (0.12, 0.16), fill)
+
+
+def recipe_eye(draw, box):
+    cell = Cell.from_box(box)
+    iris = FILLS["item_eye"]
+    dark = _edge(iris)
+    white = (252, 248, 242)
+    cx, cy, s = cell.box_center(0.78)
+    sticker_shadow(draw, cell, (cx, cy + s * 0.08), s * 0.9)
+    blob(
+        draw,
+        cell,
+        (cx, cy),
+        (s, s * 0.58),
+        white,
+        outline=dark,
+        width=cell.radius_stroke(s, 0.045),
+    )
+    blob(draw, cell, (cx, cy), s * 0.42, iris, outline=dark, width=cell.norm_stroke(4))
+    blob(draw, cell, (cx, cy), s * 0.18, INK, outline=False)
+    blob(draw, cell, (cx + s * 0.06, cy - s * 0.13), (s * 0.08, s * 0.09), white, outline=False)
+
+
+def recipe_ear(draw, box):
+    cell = Cell.from_box(box)
+    fill = FILLS["item_ear"]
+    dark = _edge(fill)
+    canal = (196, 108, 104)
+    cx, cy, s = cell.box_center(0.8)
+    arc(
+        draw,
+        cell,
+        cx - s * 0.7,
+        cy - s,
+        cx + s * 0.55,
+        cy + s * 0.95,
+        60,
+        300,
+        dark,
+        width=cell.radius_stroke(s, 0.42, minimum=14),
+    )
+    arc(
+        draw,
+        cell,
+        cx - s * 0.48,
+        cy - s * 0.72,
+        cx + s * 0.32,
+        cy + s * 0.68,
+        70,
+        290,
+        fill,
+        width=cell.radius_stroke(s, 0.22, minimum=10),
+    )
+    arc(
+        draw,
+        cell,
+        cx - s * 0.22,
+        cy - s * 0.35,
+        cx + s * 0.28,
+        cy + s * 0.42,
+        80,
+        280,
+        canal,
+        width=cell.radius_stroke(s, 0.1, minimum=6),
+    )
+    blob(
+        draw,
+        cell,
+        (cx + s * 0.15, cy + s * 0.60),
+        (s * 0.23, s * 0.22),
+        fill,
+        outline=dark,
+        width=cell.radius_stroke(s, 0.045),
+    )
+
+
+def recipe_nose(draw, box):
+    cell = Cell.from_box(box)
+    fill = FILLS["item_nose"]
+    dark = _edge(fill)
+    cx, cy, s = cell.box_center(0.72)
+    poly(
+        draw,
+        cell,
+        [
+            (cx, cy - s),
+            (cx + s * 0.62, cy + s * 0.42),
+            (cx - s * 0.62, cy + s * 0.42),
+        ],
+        fill,
+        outline=dark,
+        smooth=False,
+        width=cell.radius_stroke(s, 0.045),
+    )
+    blob(draw, cell, (cx - s * 0.29, cy + s * 0.40), (s * 0.21, s * 0.22), dark, outline=False)
+    blob(draw, cell, (cx + s * 0.29, cy + s * 0.40), (s * 0.21, s * 0.22), dark, outline=False)
+    poly(
+        draw,
+        cell,
+        [(cx - s * 0.06, cy - s * 0.55), (cx - s * 0.16, cy + s * 0.15)],
+        mix(fill, (255, 255, 255), 0.45),
+        closed=False,
+        outline=False,
+        smooth=False,
+        width=cell.norm_stroke(4),
+    )
+
+
+def recipe_mouth(draw, box):
+    cell = Cell.from_box(box)
+    lip = FILLS["item_mouth"]
+    dark = _edge(lip)
+    cx, cy, s = cell.box_center(0.78)
+    sticker_shadow(draw, cell, (cx, cy + s * 0.15), s * 0.9)
+    blob(
+        draw,
+        cell,
+        (cx, cy + s * 0.065),
+        (s, s * 0.485),
+        lip,
+        outline=dark,
+        width=cell.radius_stroke(s, 0.045),
+    )
+    blob(draw, cell, (cx, cy + s * 0.19), (s * 0.62, s * 0.21), (92, 36, 44), outline=False)
+    arc(
+        draw,
+        cell,
+        cx - s * 0.72,
+        cy - s * 0.48,
+        cx + s * 0.72,
+        cy + s * 0.12,
+        200,
+        340,
+        mix(lip, (255, 255, 255), 0.4),
+        width=cell.norm_stroke(5),
+    )

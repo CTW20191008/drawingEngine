@@ -15,6 +15,10 @@ from asset_gen.paths import cards_path, dist_root, learnenglish_root
 from asset_gen.render import active_skin, draw_cover, draw_main, save_png
 
 
+def is_special_card(card):
+    return card.get("category") == "Special" or bool((card.get("ext") or {}).get("special"))
+
+
 def missing_item_ids(card):
     missing = []
     for item in card["items"]:
@@ -45,6 +49,9 @@ def main():
     cards = load_cards(cards_file)
     for card in cards:
         if only and card["cardId"] != only:
+            continue
+        if is_special_card(card):
+            print(f"skip {card['cardId']}: special card")
             continue
         missing = missing_item_ids(card)
         if missing:

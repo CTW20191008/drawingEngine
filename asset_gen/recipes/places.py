@@ -2,17 +2,15 @@
 
 import math
 
-from PIL import ImageFont
-
 from ..colors import FILLS
 from ..draw_common import mix
 from ..geom.cell import Cell
-from ..primitives import blob, capsule_between, ground_shadow, poly
+from ..parts import sign as draw_sign, wall as draw_wall, window_rect
+from ..primitives import blob, capsule_between, ground_shadow, poly, rect
 from ..style import tokens as T
 
 WHITE = (255, 255, 255)
 INK = (40, 36, 32)
-_SIGN_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 
 
 class _FillTokens:
@@ -25,47 +23,6 @@ class _FillTokens:
     OPTICAL_Y_BIAS = 0.01
     SHADOW_WIDTH_FRAC = T.SHADOW_WIDTH_FRAC
     SHADOW_HEIGHT_FRAC = T.SHADOW_HEIGHT_FRAC
-
-
-def _sign_text(draw, cell, text, center=(0.0, -0.45), fill=INK, width_frac=0.7):
-    """Draw bold centered label on a fascia; size fits roughly ``width_frac`` of the cell."""
-    target_w = cell.w * width_frac
-    size = max(12, int(min(cell.w, cell.h) * 0.07))
-    font = ImageFont.truetype(_SIGN_FONT, size=size)
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw = bbox[2] - bbox[0]
-    if tw > target_w and tw > 0:
-        size = max(10, int(size * target_w / tw))
-        font = ImageFont.truetype(_SIGN_FONT, size=size)
-        bbox = draw.textbbox((0, 0), text, font=font)
-        tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    cx, cy = cell.map_point(center[0], center[1])
-    draw.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]), text, fill=fill, font=font)
-
-
-def _building(draw, cell, fill, left=-0.42, right=0.42, top=-0.28, bottom=0.55):
-    poly(
-        draw,
-        cell,
-        [(left, top), (right, top), (right, bottom), (left, bottom)],
-        fill,
-        smooth=False,
-    )
-
-
-def _roof(draw, cell, fill, left=-0.5, right=0.5, eaves=-0.28, peak=-0.58):
-    poly(
-        draw,
-        cell,
-        [(left, eaves), (0.0, peak), (right, eaves)],
-        fill,
-        smooth=False,
-    )
-
-
-def _window(draw, cell, cx, cy, fill, rx=0.08, ry=0.1):
-    blob(draw, cell, (cx, cy), (rx, ry), fill, outline=False)
 
 
 def recipe_hotel(draw, box):
@@ -90,29 +47,20 @@ def recipe_hotel(draw, box):
     poly(draw, cell, [(-0.95, 0.72), (0.95, 0.72), (0.95, 0.88), (-0.95, 0.88)], ground, smooth=False, outline=False)
     poly(draw, cell, [(-0.95, 0.72), (0.95, 0.72)], mix(ground, INK, 0.25), closed=False, smooth=False)
 
-    def _rect_window(cx, cy, hw=0.045, hh=0.05):
-        poly(
-            draw,
-            cell,
-            [(cx - hw, cy - hh), (cx + hw, cy - hh), (cx + hw, cy + hh), (cx - hw, cy + hh)],
-            glass,
-            smooth=False,
-        )
-
     # Side wings (shorter) — small rectangular windows, 2×3
     for left, right in ((-0.72, -0.22), (0.22, 0.72)):
         poly(draw, cell, [(left, -0.05), (right, -0.05), (right, 0.72), (left, 0.72)], wall, smooth=False)
         mid = (left + right) / 2
         for y in (0.05, 0.28, 0.51):
             for x in (mid - 0.1, mid + 0.1):
-                _rect_window(x, y)
+                window_rect(draw, cell, x, y, glass)
 
     # Tall center tower
     poly(draw, cell, [(-0.28, -0.55), (0.28, -0.55), (0.28, 0.72), (-0.28, 0.72)], wall_d, smooth=False)
     # Center grid: 3 cols × 5 rows of small rect windows
     for y in (-0.42, -0.28, -0.14, 0.0, 0.14):
         for x in (-0.15, 0.0, 0.15):
-            _rect_window(x, y)
+            window_rect(draw, cell, x, y, glass)
 
     # Red HOTEL ribbon banner on tower top
     poly(
@@ -129,7 +77,7 @@ def recipe_hotel(draw, box):
         banner,
         smooth=False,
     )
-    _sign_text(draw, cell, "HOTEL", center=(0.0, -0.58), fill=WHITE, width_frac=0.5)
+    draw_sign(draw, cell, "HOTEL", center=(0.0, -0.58), fill=WHITE, width_frac=0.5)
 
     # Entrance canopy + blue double doors
     poly(draw, cell, [(-0.22, 0.38), (0.22, 0.38), (0.2, 0.48), (-0.2, 0.48)], canopy, smooth=False)
@@ -157,8 +105,8 @@ def recipe_airport(draw, box):
     asphalt = (96, 104, 112)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.96)
 
-    # Grass / apron behind runway
-    poly(draw, cell, [(-0.95, 0.42), (0.95, 0.42), (0.95, 0.62), (-0.95, 0.62)], (160, 196, 140), smooth=False, outline=False)
+    # Tan apron behind the runway, matching the published stay card.
+    poly(draw, cell, [(-0.95, 0.42), (0.95, 0.42), (0.95, 0.62), (-0.95, 0.62)], (186, 168, 140), smooth=False, outline=False)
 
     # --- Runway (foreground) ---
     poly(draw, cell, [(-0.95, 0.58), (0.95, 0.58), (0.95, 0.88), (-0.95, 0.88)], asphalt, smooth=False)
@@ -274,7 +222,7 @@ def recipe_station(draw, box):
 
     # STATION sign board (center)
     poly(draw, cell, [(-0.36, -0.08), (0.36, -0.08), (0.36, 0.12), (-0.36, 0.12)], sign, smooth=False)
-    _sign_text(draw, cell, "STATION", center=(0.0, 0.02), fill=WHITE, width_frac=0.48)
+    draw_sign(draw, cell, "STATION", center=(0.0, 0.02), fill=WHITE, width_frac=0.48)
 
     # Canopy roof panels (angled flat sections, not a blob dome)
     poly(draw, cell, [(-0.95, -0.85), (-0.35, -0.95), (-0.35, -0.78), (-0.95, -0.72)], canopy, smooth=False)
@@ -398,7 +346,7 @@ def recipe_hospital(draw, box):
 
     # HOSPITAL fascia on the tower (above awning), then red awning + blue doors
     poly(draw, cell, [(-0.32, 0.24), (0.32, 0.24), (0.32, 0.36), (-0.32, 0.36)], mix(wall, WHITE, 0.35), smooth=False, outline=False)
-    _sign_text(draw, cell, "HOSPITAL", center=(0.0, 0.3), fill=red, width_frac=0.34)
+    draw_sign(draw, cell, "HOSPITAL", center=(0.0, 0.3), fill=red, width_frac=0.34)
     poly(draw, cell, [(-0.2, 0.38), (0.2, 0.38), (0.18, 0.44), (-0.18, 0.44)], red, smooth=False)
     poly(draw, cell, [(-0.16, 0.44), (0.16, 0.44), (0.16, 0.62), (-0.16, 0.62)], glass, smooth=False)
     poly(draw, cell, [(0.0, 0.44), (0.0, 0.62)], mix(glass, WHITE, 0.4), closed=False, smooth=False)
@@ -424,10 +372,10 @@ def recipe_restaurant(draw, box):
     bush = (72, 140, 88)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.92)
     # Building body — fill most of the cell
-    _building(draw, cell, wall, left=-0.72, right=0.72, top=-0.48, bottom=0.62)
+    draw_wall(draw, cell, wall, left=-0.72, right=0.72, top=-0.48, bottom=0.62)
     # Top fascia board with RESTAURANT
     poly(draw, cell, [(-0.55, -0.68), (0.55, -0.68), (0.55, -0.42), (-0.55, -0.42)], fascia, smooth=False)
-    _sign_text(draw, cell, "RESTAURANT", center=(0.0, -0.55), fill=INK, width_frac=0.72)
+    draw_sign(draw, cell, "RESTAURANT", center=(0.0, -0.55), fill=INK, width_frac=0.72)
     # Two windows + striped awnings
     for cx in (-0.38, 0.38):
         poly(draw, cell, [(cx - 0.2, -0.02), (cx + 0.2, -0.02), (cx + 0.2, 0.36), (cx - 0.2, 0.36)], glass, smooth=False)
@@ -485,7 +433,7 @@ def recipe_cafe(draw, box):
     flower = [(240, 188, 64), (168, 88, 160), (232, 112, 140)]
     ground_shadow(draw, cell, footprint_width=0.95, y=0.92)
     # Building
-    _building(draw, cell, wall, left=-0.7, right=0.7, top=-0.28, bottom=0.55)
+    draw_wall(draw, cell, wall, left=-0.7, right=0.7, top=-0.28, bottom=0.55)
     # Roof fascia with cup + CAFE
     poly(draw, cell, [(-0.42, -0.78), (0.42, -0.78), (0.48, -0.32), (-0.48, -0.32)], fascia, smooth=False)
     # Cup on fascia
@@ -494,7 +442,7 @@ def recipe_cafe(draw, box):
     poly(draw, cell, [(0.09, -0.64), (0.16, -0.62), (0.16, -0.56), (0.09, -0.54)], WHITE, smooth=True)
     for x in (-0.04, 0.0, 0.04):
         poly(draw, cell, [(x, -0.78), (x - 0.02, -0.72), (x + 0.02, -0.7)], mix(wall, INK, 0.25), closed=False, smooth=True)
-    _sign_text(draw, cell, "CAFE", center=(0.0, -0.42), fill=mix(wall, INK, 0.55), width_frac=0.45)
+    draw_sign(draw, cell, "CAFE", center=(0.0, -0.42), fill=mix(wall, INK, 0.55), width_frac=0.45)
     # Red-white striped scalloped awning
     poly(draw, cell, [(-0.72, -0.28), (0.72, -0.28), (0.68, -0.08), (-0.68, -0.08)], red, smooth=False)
     for i, x in enumerate((-0.65, -0.45, -0.25, -0.05, 0.15, 0.35, 0.55)):
@@ -551,17 +499,17 @@ def recipe_mall(draw, box):
     lamp = (48, 48, 52)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
     # Side towers
-    _building(draw, cell, wall, left=-0.78, right=-0.42, top=-0.35, bottom=0.42)
-    _building(draw, cell, wall, left=0.42, right=0.78, top=-0.2, bottom=0.42)
+    draw_wall(draw, cell, wall, left=-0.78, right=-0.42, top=-0.35, bottom=0.42)
+    draw_wall(draw, cell, wall, left=0.42, right=0.78, top=-0.2, bottom=0.42)
     # Center glass atrium
-    _building(draw, cell, glass, left=-0.42, right=0.42, top=-0.55, bottom=0.42)
+    draw_wall(draw, cell, glass, left=-0.42, right=0.42, top=-0.55, bottom=0.42)
     for y in (-0.42, -0.22, -0.02, 0.18):
         poly(draw, cell, [(-0.4, y), (0.4, y)], mix(glass, INK, 0.12), closed=False, smooth=False)
     for x in (-0.2, 0.0, 0.2):
         poly(draw, cell, [(x, -0.52), (x, 0.4)], mix(glass, INK, 0.1), closed=False, smooth=False)
     # MALL fascia
     poly(draw, cell, [(-0.32, -0.72), (0.32, -0.72), (0.32, -0.52), (-0.32, -0.52)], pink, smooth=False)
-    _sign_text(draw, cell, "MALL", center=(0.0, -0.62), fill=WHITE, width_frac=0.4)
+    draw_sign(draw, cell, "MALL", center=(0.0, -0.62), fill=WHITE, width_frac=0.4)
     # Sale banners
     poly(draw, cell, [(-0.72, -0.15), (-0.48, -0.15), (-0.48, 0.35), (-0.72, 0.35)], orange, smooth=False)
     for y in (-0.05, 0.05, 0.15):
@@ -602,12 +550,12 @@ def recipe_shop(draw, box):
     sign = (240, 168, 56)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.92)
     # Building + stone base
-    _building(draw, cell, wall, left=-0.62, right=0.62, top=-0.28, bottom=0.42)
+    draw_wall(draw, cell, wall, left=-0.62, right=0.62, top=-0.28, bottom=0.42)
     poly(draw, cell, [(-0.62, 0.42), (0.62, 0.42), (0.62, 0.58), (-0.62, 0.58)], base, smooth=False)
     # SHOP fascia (rounded pill look via thick board)
     poly(draw, cell, [(-0.4, -0.68), (0.4, -0.68), (0.4, -0.4), (-0.4, -0.4)], sign, smooth=False)
     poly(draw, cell, [(-0.36, -0.64), (0.36, -0.64), (0.36, -0.44), (-0.36, -0.44)], mix(sign, WHITE, 0.25), smooth=False, outline=False)
-    _sign_text(draw, cell, "SHOP", center=(0.0, -0.54), fill=WHITE, width_frac=0.42)
+    draw_sign(draw, cell, "SHOP", center=(0.0, -0.54), fill=WHITE, width_frac=0.42)
     # Red / pale striped scalloped awning
     poly(draw, cell, [(-0.7, -0.32), (0.7, -0.32), (0.62, -0.05), (-0.62, -0.05)], red, smooth=False)
     for i, x in enumerate((-0.62, -0.42, -0.22, -0.02, 0.18, 0.38, 0.58)):
@@ -826,8 +774,8 @@ def recipe_museum(draw, box):
     poly(draw, cell, [(-0.72, -0.2), (0.0, -0.72), (0.72, -0.2)], roof, smooth=False)
     # MUSEUM board on pediment face
     poly(draw, cell, [(-0.4, -0.42), (0.4, -0.42), (0.4, -0.22), (-0.4, -0.22)], mix(fill, WHITE, 0.35), smooth=False)
-    _sign_text(draw, cell, "MUSEUM", center=(0.0, -0.32), fill=INK, width_frac=0.55)
-    _building(draw, cell, fill, left=-0.65, right=0.65, top=-0.2, bottom=0.45)
+    draw_sign(draw, cell, "MUSEUM", center=(0.0, -0.32), fill=INK, width_frac=0.55)
+    draw_wall(draw, cell, fill, left=-0.65, right=0.65, top=-0.2, bottom=0.45)
     for x in (-0.48, -0.24, 0.0, 0.24, 0.48):
         poly(draw, cell, [(x - 0.08, -0.12), (x + 0.08, -0.12), (x + 0.08, 0.45), (x - 0.08, 0.45)], col, smooth=False)
         blob(draw, cell, (x, -0.12), (0.09, 0.04), col, outline=False)
@@ -1048,10 +996,6 @@ def recipe_bridge(draw, box):
         poly(draw, cell, [(x - 0.05, 0.26), (x + 0.05, 0.26), (x + 0.05, 0.55), (x - 0.05, 0.55)], mix(tower, INK, 0.1), smooth=False)
 
 
-def _rect(draw, cell, left, top, right, bottom, fill, outline=True):
-    poly(draw, cell, [(left, top), (right, top), (right, bottom), (left, bottom)], fill, smooth=False, outline=outline)
-
-
 def recipe_school(draw, box):
     """Schoolhouse: red brick, clock pediment, SCHOOL fascia, flag, playground fence."""
     cell = Cell.from_box(box, tokens=_FillTokens())
@@ -1063,27 +1007,27 @@ def recipe_school(draw, box):
     flag = (56, 120, 196)
     grass = (88, 168, 96)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
-    _rect(draw, cell, -0.95, 0.68, 0.95, 0.88, grass, outline=False)
+    rect(draw, cell, -0.95, 0.68, 0.95, 0.88, grass, outline=False)
     # Main block
-    _rect(draw, cell, -0.62, -0.18, 0.62, 0.68, brick)
+    rect(draw, cell, -0.62, -0.18, 0.62, 0.68, brick)
     # Cream pediment
     poly(draw, cell, [(-0.7, -0.18), (0.0, -0.62), (0.7, -0.18)], cream, smooth=False)
     blob(draw, cell, (0.0, -0.28), 0.1, WHITE)
     poly(draw, cell, [(0.0, -0.34), (0.0, -0.28)], INK, closed=False, smooth=False)
     poly(draw, cell, [(0.0, -0.28), (0.06, -0.24)], INK, closed=False, smooth=False)
     # SCHOOL fascia
-    _rect(draw, cell, -0.42, -0.12, 0.42, 0.06, cream)
-    _sign_text(draw, cell, "SCHOOL", center=(0.0, -0.03), fill=brick_d, width_frac=0.48)
+    rect(draw, cell, -0.42, -0.12, 0.42, 0.06, cream)
+    draw_sign(draw, cell, "SCHOOL", center=(0.0, -0.03), fill=brick_d, width_frac=0.48)
     # Windows sit below the fascia
     for cx in (-0.38, 0.38):
         for cy in (0.2, 0.46):
-            _rect(draw, cell, cx - 0.1, cy - 0.08, cx + 0.1, cy + 0.08, glass)
+            rect(draw, cell, cx - 0.1, cy - 0.08, cx + 0.1, cy + 0.08, glass)
             poly(draw, cell, [(cx, cy - 0.08), (cx, cy + 0.08)], mix(glass, INK, 0.2), closed=False, smooth=False)
             poly(draw, cell, [(cx - 0.1, cy), (cx + 0.1, cy)], mix(glass, INK, 0.2), closed=False, smooth=False)
     # Door + steps
-    _rect(draw, cell, -0.12, 0.28, 0.12, 0.68, door)
+    rect(draw, cell, -0.12, 0.28, 0.12, 0.68, door)
     blob(draw, cell, (0.07, 0.5), 0.02, (220, 180, 64), outline=False)
-    _rect(draw, cell, -0.18, 0.68, 0.18, 0.76, mix(cream, INK, 0.08))
+    rect(draw, cell, -0.18, 0.68, 0.18, 0.76, mix(cream, INK, 0.08))
     # Flag pole
     poly(draw, cell, [(0.78, -0.72), (0.78, 0.68)], (88, 88, 92), closed=False, smooth=False)
     poly(draw, cell, [(0.78, -0.7), (0.96, -0.62), (0.78, -0.54)], flag, smooth=False)
@@ -1104,28 +1048,28 @@ def recipe_library(draw, box):
     spine = [(196, 72, 72), (72, 132, 88), (220, 168, 56), (96, 112, 180)]
     wood = (140, 96, 56)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
-    _rect(draw, cell, -0.72, -0.28, 0.72, 0.62, stone)
+    rect(draw, cell, -0.72, -0.28, 0.72, 0.62, stone)
     # Cornice
-    _rect(draw, cell, -0.78, -0.38, 0.78, -0.28, stone_d)
+    rect(draw, cell, -0.78, -0.38, 0.78, -0.28, stone_d)
     # LIBRARY fascia
-    _rect(draw, cell, -0.55, -0.22, 0.55, -0.02, fascia)
-    _sign_text(draw, cell, "LIBRARY", center=(0.0, -0.12), fill=WHITE, width_frac=0.62)
+    rect(draw, cell, -0.55, -0.22, 0.55, -0.02, fascia)
+    draw_sign(draw, cell, "LIBRARY", center=(0.0, -0.12), fill=WHITE, width_frac=0.62)
     # Two tall window bays with book spines
     for left in (-0.62, 0.08):
-        _rect(draw, cell, left, 0.08, left + 0.54, 0.42, glass)
+        rect(draw, cell, left, 0.08, left + 0.54, 0.42, glass)
         for i, x in enumerate((left + 0.06, left + 0.16, left + 0.26, left + 0.36)):
-            _rect(draw, cell, x, 0.12, x + 0.08, 0.38, spine[i], outline=False)
+            rect(draw, cell, x, 0.12, x + 0.08, 0.38, spine[i], outline=False)
             poly(draw, cell, [(x + 0.02, 0.18), (x + 0.06, 0.18)], WHITE, closed=False, smooth=False)
     # Door
-    _rect(draw, cell, -0.12, 0.28, 0.12, 0.62, wood)
+    rect(draw, cell, -0.12, 0.28, 0.12, 0.62, wood)
     blob(draw, cell, (0.07, 0.46), 0.02, (220, 180, 64), outline=False)
     # Steps
-    _rect(draw, cell, -0.78, 0.62, 0.78, 0.72, mix(stone, INK, 0.1))
-    _rect(draw, cell, -0.82, 0.72, 0.82, 0.8, mix(stone, INK, 0.18))
+    rect(draw, cell, -0.78, 0.62, 0.78, 0.72, mix(stone, INK, 0.1))
+    rect(draw, cell, -0.82, 0.72, 0.82, 0.8, mix(stone, INK, 0.18))
     # Book stack on the right step
-    _rect(draw, cell, 0.42, 0.5, 0.7, 0.56, spine[0])
-    _rect(draw, cell, 0.44, 0.44, 0.68, 0.5, spine[2])
-    _rect(draw, cell, 0.46, 0.38, 0.66, 0.44, spine[1])
+    rect(draw, cell, 0.42, 0.5, 0.7, 0.56, spine[0])
+    rect(draw, cell, 0.44, 0.44, 0.68, 0.5, spine[2])
+    rect(draw, cell, 0.46, 0.38, 0.66, 0.44, spine[1])
 
 
 def recipe_bank(draw, box):
@@ -1138,29 +1082,29 @@ def recipe_bank(draw, box):
     glass = (160, 196, 216)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
     # Platform
-    _rect(draw, cell, -0.82, 0.62, 0.82, 0.74, stone_d)
-    _rect(draw, cell, -0.86, 0.74, 0.86, 0.82, mix(stone_d, INK, 0.1))
+    rect(draw, cell, -0.82, 0.62, 0.82, 0.74, stone_d)
+    rect(draw, cell, -0.86, 0.74, 0.86, 0.82, mix(stone_d, INK, 0.1))
     # Body
-    _rect(draw, cell, -0.72, -0.22, 0.72, 0.62, stone)
+    rect(draw, cell, -0.72, -0.22, 0.72, 0.62, stone)
     # Pediment
     poly(draw, cell, [(-0.78, -0.22), (0.0, -0.62), (0.78, -0.22)], stone_d, smooth=False)
     blob(draw, cell, (0.0, -0.32), 0.08, gold, outline=False)
     # BANK fascia
-    _rect(draw, cell, -0.28, -0.18, 0.28, -0.02, gold)
-    _sign_text(draw, cell, "BANK", center=(0.0, -0.1), fill=INK, width_frac=0.32)
+    rect(draw, cell, -0.28, -0.18, 0.28, -0.02, gold)
+    draw_sign(draw, cell, "BANK", center=(0.0, -0.1), fill=INK, width_frac=0.32)
     # Columns
     for x in (-0.52, -0.22, 0.22, 0.52):
-        _rect(draw, cell, x - 0.07, -0.02, x + 0.07, 0.58, mix(stone, WHITE, 0.35))
-        _rect(draw, cell, x - 0.09, -0.06, x + 0.09, -0.02, stone_d)
-        _rect(draw, cell, x - 0.09, 0.54, x + 0.09, 0.62, stone_d)
+        rect(draw, cell, x - 0.07, -0.02, x + 0.07, 0.58, mix(stone, WHITE, 0.35))
+        rect(draw, cell, x - 0.09, -0.06, x + 0.09, -0.02, stone_d)
+        rect(draw, cell, x - 0.09, 0.54, x + 0.09, 0.62, stone_d)
     # Vault door between inner columns
     blob(draw, cell, (0.0, 0.28), 0.16, door)
     blob(draw, cell, (0.0, 0.28), 0.06, gold, outline=False)
     for ang in ((0.1, 0.28), (-0.1, 0.28), (0.0, 0.18), (0.0, 0.38)):
         blob(draw, cell, ang, 0.018, mix(gold, WHITE, 0.3), outline=False)
     # Side windows
-    _rect(draw, cell, -0.68, 0.08, -0.58, 0.28, glass)
-    _rect(draw, cell, 0.58, 0.08, 0.68, 0.28, glass)
+    rect(draw, cell, -0.68, 0.08, -0.58, 0.28, glass)
+    rect(draw, cell, 0.58, 0.08, 0.68, 0.28, glass)
 
 
 def recipe_house(draw, box):
@@ -1176,28 +1120,28 @@ def recipe_house(draw, box):
     path = (196, 176, 140)
     box_mail = (56, 100, 160)
     ground_shadow(draw, cell, footprint_width=0.92, y=0.94)
-    _rect(draw, cell, -0.95, 0.68, 0.95, 0.88, grass, outline=False)
+    rect(draw, cell, -0.95, 0.68, 0.95, 0.88, grass, outline=False)
     poly(draw, cell, [(-0.12, 0.68), (0.12, 0.68), (0.18, 0.88), (-0.18, 0.88)], path, smooth=False, outline=False)
     # Chimney
-    _rect(draw, cell, 0.28, -0.72, 0.46, -0.28, chimney)
-    _rect(draw, cell, 0.26, -0.76, 0.48, -0.68, mix(chimney, INK, 0.15))
+    rect(draw, cell, 0.28, -0.72, 0.46, -0.28, chimney)
+    rect(draw, cell, 0.26, -0.76, 0.48, -0.68, mix(chimney, INK, 0.15))
     # Body + roof
-    _rect(draw, cell, -0.52, -0.08, 0.52, 0.68, wall)
+    rect(draw, cell, -0.52, -0.08, 0.52, 0.68, wall)
     poly(draw, cell, [(-0.64, -0.08), (0.0, -0.62), (0.64, -0.08)], roof, smooth=False)
     poly(draw, cell, [(-0.64, -0.08), (0.64, -0.08)], roof_d, closed=False, smooth=False)
     # Attic window
     blob(draw, cell, (0.0, -0.28), 0.08, glass)
     # Ground windows
     for cx in (-0.3, 0.3):
-        _rect(draw, cell, cx - 0.12, 0.08, cx + 0.12, 0.32, glass)
+        rect(draw, cell, cx - 0.12, 0.08, cx + 0.12, 0.32, glass)
         poly(draw, cell, [(cx, 0.08), (cx, 0.32)], mix(glass, INK, 0.2), closed=False, smooth=False)
         poly(draw, cell, [(cx - 0.12, 0.2), (cx + 0.12, 0.2)], mix(glass, INK, 0.2), closed=False, smooth=False)
     # Door
-    _rect(draw, cell, -0.12, 0.28, 0.12, 0.68, door)
+    rect(draw, cell, -0.12, 0.28, 0.12, 0.68, door)
     blob(draw, cell, (0.07, 0.5), 0.02, (220, 180, 64), outline=False)
     # Mailbox
     poly(draw, cell, [(0.68, 0.52), (0.68, 0.78)], (88, 88, 92), closed=False, smooth=False)
-    _rect(draw, cell, 0.58, 0.42, 0.82, 0.54, box_mail)
+    rect(draw, cell, 0.58, 0.42, 0.82, 0.54, box_mail)
     poly(draw, cell, [(0.58, 0.42), (0.7, 0.32), (0.82, 0.42)], mix(box_mail, WHITE, 0.15), smooth=False)
 
 
@@ -1213,22 +1157,22 @@ def recipe_church(draw, box):
     gold = (212, 176, 64)
     ground_shadow(draw, cell, footprint_width=0.92, y=0.94)
     # Nave
-    _rect(draw, cell, -0.55, -0.08, 0.55, 0.72, wall)
+    rect(draw, cell, -0.55, -0.08, 0.55, 0.72, wall)
     poly(draw, cell, [(-0.62, -0.08), (0.0, -0.42), (0.62, -0.08)], roof, smooth=False)
     # Tower
-    _rect(draw, cell, -0.18, -0.55, 0.18, -0.08, wall_d)
+    rect(draw, cell, -0.18, -0.55, 0.18, -0.08, wall_d)
     poly(draw, cell, [(-0.22, -0.55), (0.0, -0.82), (0.22, -0.55)], roof, smooth=False)
     # Cross
     poly(draw, cell, [(0.0, -0.92), (0.0, -0.78)], gold, closed=False, smooth=False)
     poly(draw, cell, [(-0.06, -0.86), (0.06, -0.86)], gold, closed=False, smooth=False)
     # Tower window
-    _rect(draw, cell, -0.08, -0.48, 0.08, -0.22, glass)
+    rect(draw, cell, -0.08, -0.48, 0.08, -0.22, glass)
     # CHURCH fascia
-    _rect(draw, cell, -0.32, 0.0, 0.32, 0.14, roof)
-    _sign_text(draw, cell, "CHURCH", center=(0.0, 0.07), fill=WHITE, width_frac=0.4)
+    rect(draw, cell, -0.32, 0.0, 0.32, 0.14, roof)
+    draw_sign(draw, cell, "CHURCH", center=(0.0, 0.07), fill=WHITE, width_frac=0.4)
     # Arched stained-glass windows
     for cx, fill in ((-0.36, glass), (0.36, glass_r)):
-        _rect(draw, cell, cx - 0.1, 0.28, cx + 0.1, 0.52, fill)
+        rect(draw, cell, cx - 0.1, 0.28, cx + 0.1, 0.52, fill)
         blob(draw, cell, (cx, 0.28), (0.1, 0.1), fill)
         poly(draw, cell, [(cx, 0.2), (cx, 0.52)], mix(fill, WHITE, 0.35), closed=False, smooth=False)
     # Arched door
@@ -1246,21 +1190,21 @@ def recipe_tower(draw, box):
     flag = (196, 56, 64)
     grass = (88, 160, 88)
     ground_shadow(draw, cell, footprint_width=0.7, y=0.94)
-    _rect(draw, cell, -0.7, 0.72, 0.7, 0.88, grass, outline=False)
+    rect(draw, cell, -0.7, 0.72, 0.7, 0.88, grass, outline=False)
     # Base plinth
-    _rect(draw, cell, -0.38, 0.62, 0.38, 0.76, stone_d)
+    rect(draw, cell, -0.38, 0.62, 0.38, 0.76, stone_d)
     # Shaft (slightly taper)
     poly(draw, cell, [(-0.28, -0.42), (0.28, -0.42), (0.32, 0.62), (-0.32, 0.62)], stone, smooth=False)
     # Battlements
-    _rect(draw, cell, -0.34, -0.52, 0.34, -0.4, stone_d)
+    rect(draw, cell, -0.34, -0.52, 0.34, -0.4, stone_d)
     for x in (-0.32, -0.12, 0.08, 0.26):
-        _rect(draw, cell, x, -0.62, x + 0.12, -0.5, stone_l)
+        rect(draw, cell, x, -0.62, x + 0.12, -0.5, stone_l)
     # Slit windows
     for y in (-0.22, 0.38):
-        _rect(draw, cell, -0.04, y, 0.04, y + 0.14, slit)
+        rect(draw, cell, -0.04, y, 0.04, y + 0.14, slit)
     # TOWER fascia on the shaft
-    _rect(draw, cell, -0.26, 0.02, 0.26, 0.2, mix(stone, INK, 0.28))
-    _sign_text(draw, cell, "TOWER", center=(0.0, 0.11), fill=WHITE, width_frac=0.36)
+    rect(draw, cell, -0.26, 0.02, 0.26, 0.2, mix(stone, INK, 0.28))
+    draw_sign(draw, cell, "TOWER", center=(0.0, 0.11), fill=WHITE, width_frac=0.36)
     # Door
     poly(draw, cell, [(-0.1, 0.62), (-0.1, 0.42), (0.0, 0.32), (0.1, 0.42), (0.1, 0.62)], (92, 68, 48), smooth=False)
     # Flag
@@ -1279,27 +1223,27 @@ def recipe_castle(draw, box):
     flag = (196, 56, 64)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
     # Keep
-    _rect(draw, cell, -0.42, -0.18, 0.42, 0.72, stone)
+    rect(draw, cell, -0.42, -0.18, 0.42, 0.72, stone)
     # Crenels on keep
     for x in (-0.4, -0.2, 0.0, 0.2):
-        _rect(draw, cell, x, -0.28, x + 0.12, -0.16, stone_l)
-    _rect(draw, cell, -0.44, -0.18, 0.44, -0.1, stone_d)
+        rect(draw, cell, x, -0.28, x + 0.12, -0.16, stone_l)
+    rect(draw, cell, -0.44, -0.18, 0.44, -0.1, stone_d)
     # Twin turrets
     for left, right in ((-0.78, -0.42), (0.42, 0.78)):
-        _rect(draw, cell, left, -0.35, right, 0.72, stone_d)
+        rect(draw, cell, left, -0.35, right, 0.72, stone_d)
         poly(draw, cell, [(left - 0.04, -0.35), ((left + right) / 2, -0.68), (right + 0.04, -0.35)], roof, smooth=False)
         mid = (left + right) / 2
-        _rect(draw, cell, mid - 0.06, -0.12, mid + 0.06, 0.08, (56, 64, 80))
+        rect(draw, cell, mid - 0.06, -0.12, mid + 0.06, 0.08, (56, 64, 80))
         poly(draw, cell, [(mid, -0.82), (mid, -0.66)], (72, 72, 76), closed=False, smooth=False)
         poly(draw, cell, [(mid, -0.8), (mid + 0.14, -0.74), (mid, -0.68)], flag, smooth=False)
     # CASTLE fascia
-    _rect(draw, cell, -0.28, -0.02, 0.28, 0.14, stone_d)
-    _sign_text(draw, cell, "CASTLE", center=(0.0, 0.06), fill=WHITE, width_frac=0.38)
+    rect(draw, cell, -0.28, -0.02, 0.28, 0.14, stone_d)
+    draw_sign(draw, cell, "CASTLE", center=(0.0, 0.06), fill=WHITE, width_frac=0.38)
     # Arched gate
     poly(draw, cell, [(-0.16, 0.72), (-0.16, 0.32), (0.0, 0.18), (0.16, 0.32), (0.16, 0.72)], gate, smooth=False)
     poly(draw, cell, [(0.0, 0.28), (0.0, 0.72)], mix(gate, INK, 0.2), closed=False, smooth=False)
     # Drawbridge hint
-    _rect(draw, cell, -0.22, 0.72, 0.22, 0.82, mix(gate, WHITE, 0.12))
+    rect(draw, cell, -0.22, 0.72, 0.22, 0.82, mix(gate, WHITE, 0.12))
 
 
 def recipe_factory(draw, box):
@@ -1314,7 +1258,7 @@ def recipe_factory(draw, box):
     door = (72, 80, 96)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
     # Chimney
-    _rect(draw, cell, 0.42, -0.72, 0.58, -0.18, chimney)
+    rect(draw, cell, 0.42, -0.72, 0.58, -0.18, chimney)
     blob(draw, cell, (0.5, -0.8), (0.1, 0.07), smoke, outline=False)
     blob(draw, cell, (0.58, -0.88), (0.08, 0.06), mix(smoke, WHITE, 0.25), outline=False)
     # Sawtooth roof
@@ -1326,15 +1270,15 @@ def recipe_factory(draw, box):
         smooth=False,
     )
     # Body
-    _rect(draw, cell, -0.78, -0.18, 0.62, 0.68, wall)
+    rect(draw, cell, -0.78, -0.18, 0.62, 0.68, wall)
     # FACTORY fascia
-    _rect(draw, cell, -0.48, -0.08, 0.28, 0.1, wall_d)
-    _sign_text(draw, cell, "FACTORY", center=(-0.1, 0.01), fill=WHITE, width_frac=0.52)
+    rect(draw, cell, -0.48, -0.08, 0.28, 0.1, wall_d)
+    draw_sign(draw, cell, "FACTORY", center=(-0.1, 0.01), fill=WHITE, width_frac=0.52)
     # Windows
     for cx in (-0.52, -0.22, 0.08, 0.38):
-        _rect(draw, cell, cx - 0.1, 0.18, cx + 0.1, 0.38, glass)
+        rect(draw, cell, cx - 0.1, 0.18, cx + 0.1, 0.38, glass)
     # Loading door
-    _rect(draw, cell, 0.18, 0.38, 0.52, 0.68, door)
+    rect(draw, cell, 0.18, 0.38, 0.52, 0.68, door)
     for y in (0.46, 0.54, 0.62):
         poly(draw, cell, [(0.2, y), (0.5, y)], mix(door, WHITE, 0.2), closed=False, smooth=False)
     # Side pipe
@@ -1363,12 +1307,12 @@ def recipe_stadium(draw, box):
     poly(draw, cell, [(0.0, -0.1), (0.0, 0.18)], line, closed=False, smooth=False)
     blob(draw, cell, (0.0, 0.04), 0.05, mix(pitch, WHITE, 0.15), outline=False)
     # STADIUM board at front
-    _rect(draw, cell, -0.4, 0.52, 0.4, 0.72, stand_d)
-    _sign_text(draw, cell, "STADIUM", center=(0.0, 0.62), fill=WHITE, width_frac=0.5)
+    rect(draw, cell, -0.4, 0.52, 0.4, 0.72, stand_d)
+    draw_sign(draw, cell, "STADIUM", center=(0.0, 0.62), fill=WHITE, width_frac=0.5)
     # Floodlights
     for x in (-0.82, 0.82):
         poly(draw, cell, [(x, 0.42), (x, -0.48)], metal, closed=False, smooth=False)
-        _rect(draw, cell, x - 0.12, -0.58, x + 0.12, -0.46, metal)
+        rect(draw, cell, x - 0.12, -0.58, x + 0.12, -0.46, metal)
         blob(draw, cell, (x, -0.52), 0.05, lamp, outline=False)
 
 
@@ -1382,27 +1326,27 @@ def recipe_cinema(draw, box):
     door = (32, 32, 44)
     reel = (212, 212, 220)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
-    _rect(draw, cell, -0.72, -0.12, 0.72, 0.68, wall)
+    rect(draw, cell, -0.72, -0.12, 0.72, 0.68, wall)
     # Marquee
-    _rect(draw, cell, -0.78, -0.48, 0.78, -0.12, marquee)
-    _sign_text(draw, cell, "CINEMA", center=(0.0, -0.3), fill=WHITE, width_frac=0.5)
+    rect(draw, cell, -0.78, -0.48, 0.78, -0.12, marquee)
+    draw_sign(draw, cell, "CINEMA", center=(0.0, -0.3), fill=WHITE, width_frac=0.5)
     for x in (-0.68, -0.48, -0.28, -0.08, 0.12, 0.32, 0.52, 0.68):
         blob(draw, cell, (x, -0.16), 0.03, bulb, outline=False)
         blob(draw, cell, (x, -0.44), 0.03, bulb, outline=False)
     # Double doors
-    _rect(draw, cell, -0.18, 0.18, 0.18, 0.68, door)
+    rect(draw, cell, -0.18, 0.18, 0.18, 0.68, door)
     poly(draw, cell, [(0.0, 0.18), (0.0, 0.68)], mix(door, WHITE, 0.25), closed=False, smooth=False)
     # Poster windows
-    _rect(draw, cell, -0.62, 0.08, -0.28, 0.48, glass)
-    _rect(draw, cell, 0.28, 0.08, 0.62, 0.48, glass)
-    _rect(draw, cell, -0.56, 0.14, -0.34, 0.42, (196, 72, 88), outline=False)
-    _rect(draw, cell, 0.34, 0.14, 0.56, 0.42, (72, 120, 196), outline=False)
+    rect(draw, cell, -0.62, 0.08, -0.28, 0.48, glass)
+    rect(draw, cell, 0.28, 0.08, 0.62, 0.48, glass)
+    rect(draw, cell, -0.56, 0.14, -0.34, 0.42, (196, 72, 88), outline=False)
+    rect(draw, cell, 0.34, 0.14, 0.56, 0.42, (72, 120, 196), outline=False)
     # Film reel + short strip on the roof
     blob(draw, cell, (0.58, -0.64), 0.16, reel)
     blob(draw, cell, (0.58, -0.64), 0.05, wall, outline=False)
     for dx, dy in ((0.09, 0.0), (-0.09, 0.0), (0.0, 0.09), (0.0, -0.09), (0.06, 0.06), (-0.06, 0.06)):
         blob(draw, cell, (0.58 + dx, -0.64 + dy), 0.022, wall, outline=False)
-    _rect(draw, cell, 0.7, -0.7, 0.92, -0.52, reel)
+    rect(draw, cell, 0.7, -0.7, 0.92, -0.52, reel)
     for y in (-0.68, -0.62, -0.56):
         blob(draw, cell, (0.74, y), 0.012, wall, outline=False)
         blob(draw, cell, (0.88, y), 0.012, wall, outline=False)
@@ -1417,11 +1361,11 @@ def recipe_theater(draw, box):
     curtain_d = mix(curtain, INK, 0.2)
     glass = (196, 168, 120)
     ground_shadow(draw, cell, footprint_width=0.95, y=0.94)
-    _rect(draw, cell, -0.72, -0.08, 0.72, 0.7, wall)
+    rect(draw, cell, -0.72, -0.08, 0.72, 0.7, wall)
     # Gold pediment
     poly(draw, cell, [(-0.78, -0.08), (0.0, -0.48), (0.78, -0.08)], gold, smooth=False)
-    _rect(draw, cell, -0.42, -0.18, 0.42, 0.02, mix(gold, WHITE, 0.2))
-    _sign_text(draw, cell, "THEATER", center=(0.0, -0.08), fill=wall, width_frac=0.5)
+    rect(draw, cell, -0.42, -0.18, 0.42, 0.02, mix(gold, WHITE, 0.2))
+    draw_sign(draw, cell, "THEATER", center=(0.0, -0.08), fill=wall, width_frac=0.5)
     # Curtain arch
     poly(draw, cell, [(-0.42, 0.7), (-0.42, 0.22), (0.0, 0.08), (0.42, 0.22), (0.42, 0.7)], curtain, smooth=False)
     # Curtain folds
@@ -1431,11 +1375,11 @@ def recipe_theater(draw, box):
     blob(draw, cell, (-0.32, 0.42), 0.04, gold, outline=False)
     blob(draw, cell, (0.32, 0.42), 0.04, gold, outline=False)
     # Side ticket windows
-    _rect(draw, cell, -0.66, 0.18, -0.48, 0.42, glass)
-    _rect(draw, cell, 0.48, 0.18, 0.66, 0.42, glass)
+    rect(draw, cell, -0.66, 0.18, -0.48, 0.42, glass)
+    rect(draw, cell, 0.48, 0.18, 0.66, 0.42, glass)
     # Gold columns
     for x in (-0.5, 0.5):
-        _rect(draw, cell, x - 0.04, 0.08, x + 0.04, 0.68, gold)
+        rect(draw, cell, x - 0.04, 0.08, x + 0.04, 0.68, gold)
 
 
 def _arch_poly(left, right, spring, peak, bottom):
@@ -1550,8 +1494,8 @@ def recipe_zoo(draw, box):
     poly(draw, cell, [(-0.32, 0.6), (0.32, 0.6)], iron, closed=False, smooth=False)
 
     # Wooden ZOO plaque
-    _rect(draw, cell, -0.26, -0.58, 0.26, -0.36, wood)
-    _sign_text(draw, cell, "ZOO", center=(0.0, -0.47), fill=WHITE, width_frac=0.3)
+    rect(draw, cell, -0.26, -0.58, 0.26, -0.36, wood)
+    draw_sign(draw, cell, "ZOO", center=(0.0, -0.47), fill=WHITE, width_frac=0.3)
 
     # Owl sitting on the arch
     blob(draw, cell, (0.0, -0.8), (0.13, 0.12), owl)

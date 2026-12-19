@@ -4,14 +4,14 @@ from PIL import Image, ImageDraw
 
 from asset_gen.colors import FILLS
 from asset_gen.draw_common import center_of
-from asset_gen.draw_icons.numbers import _glyph, draw_number
+from asset_gen.recipes.numbers import _glyph, recipe_number
 
 
 def _glyph_box(item_id):
     img = Image.new("RGB", (420, 420), (239, 230, 217))
     draw = ImageDraw.Draw(img)
     box = (30, 30, 360, 360)
-    draw_number(draw, box, item_id)
+    recipe_number(draw, box, item_id)
     ink = _glyph(FILLS[item_id])
     px = img.load()
     hits = [

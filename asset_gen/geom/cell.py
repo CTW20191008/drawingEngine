@@ -51,6 +51,38 @@ class Cell:
         _, _, half = self._content_frame()
         return nr * half
 
+    def box_center(self, scale=0.62):
+        """Normalized center and radius for min-side icon placement.
+
+        Pixel drawers used the box midpoint, nudged down by 2% of height, and
+        radius ``min(width, height) * scale / 2``. Returning those values in
+        Cell space lets a recipe keep that placement on both square hotspots
+        and non-square cover boxes.
+        """
+        radius_px = min(self.w, self.h) * scale / 2.0
+        px = self.x + self.w / 2.0
+        py = self.y + self.h / 2.0 + self.h * 0.02
+        ocx, ocy, half = self._content_frame()
+        return (px - ocx) / half, (py - ocy) / half, radius_px / half
+
+    def norm_stroke(self, pixels):
+        """Normalized width that maps back to an integer pixel stroke."""
+        return float(pixels) / self.map_radius(1.0)
+
+    def radius_stroke(self, radius_norm, ratio, minimum=4):
+        """Normalized stroke for ``max(minimum, int(pixel_radius * ratio))``."""
+        pixels = max(minimum, int(self.map_radius(radius_norm) * ratio))
+        return self.norm_stroke(pixels)
+
+    def thinner_stroke(self, width, pixels=1, minimum=2):
+        """Normalized stroke ``pixels`` thinner than ``width``, floored at ``minimum``.
+
+        Recovers the integer pixel width with the same ``round`` that primitives
+        use, then applies ``max(minimum, stroke - pixels)``.
+        """
+        current = int(round(self.map_radius(width)))
+        return self.norm_stroke(max(minimum, current - pixels))
+
     def stroke_width(self):
         return max(2, int(min(self.w, self.h) * self.tokens.STROKE_RATIO))
 

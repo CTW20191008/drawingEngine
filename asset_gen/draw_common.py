@@ -32,18 +32,7 @@ def sticker_circle(draw, cx, cy, radius, fill):
         fill=highlight,
     )
 
-def draw_shadow(draw, cx, cy, radius):
-    draw.ellipse(
-        [cx - radius * 0.72, cy + radius * 0.72, cx + radius * 0.72, cy + radius * 0.95],
-        fill=(214, 196, 174),
-    )
-
 def center_of(box, scale=0.62):
     x, y, w, h = box
     radius = min(w, h) * scale / 2
     return x + w / 2, y + h / 2 + h * 0.02, radius
-
-def draw_color(draw, box, fill):
-    cx, cy, radius = center_of(box, 0.7)
-    draw_shadow(draw, cx, cy, radius)
-    sticker_circle(draw, cx, cy, radius, fill)

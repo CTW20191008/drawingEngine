@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..colors import FILLS, INK, PANELS
 from ..draw_common import mix
 from ..geom.cell import Cell
+from ..parts import bottle_body
 from ..primitives import blob, capsule_between, ground_shadow, poly, ring
 from .shapes import _moon_crescent
 
@@ -456,9 +457,8 @@ def recipe_shampoo(draw, box):
     stroke = cell.stroke_width()
     ground_shadow(draw, cell, footprint_width=0.56, y=0.9)
     # Tall white pump bottle with gold head, matching the reference.
-    draw.rounded_rectangle(_px_box(cell, -0.36, -0.42, 0.36, 0.74), radius=cell.map_radius(0.12), fill=bottle, outline=None)
+    bottle_body(draw, cell, bottle)
     blob(draw, cell, (-0.18, 0.06), (0.045, 0.28), (255, 255, 255), outline=False)
-    draw.rounded_rectangle(_px_box(cell, -0.36, -0.42, 0.36, 0.74), radius=cell.map_radius(0.12), outline=INK, width=stroke)
     draw.rounded_rectangle(_px_box(cell, -0.2, -0.26, 0.2, 0.56), radius=cell.map_radius(0.07), fill=label, outline=mix(label, INK, 0.18), width=max(2, stroke - 1))
     _shampoo_label(draw, cell)
     draw.rounded_rectangle(_px_box(cell, -0.15, -0.58, 0.15, -0.4), radius=cell.map_radius(0.03), fill=collar, outline=INK, width=stroke)
@@ -708,7 +708,7 @@ def recipe_lotion(draw, box):
     fill = FILLS["item_lotion"]
     pump = (236, 238, 242)
     ground_shadow(draw, cell, footprint_width=0.48, y=0.88)
-    draw.rounded_rectangle(_px_box(cell, -0.28, -0.22, 0.28, 0.66), radius=cell.map_radius(0.1), fill=fill, outline=INK, width=cell.stroke_width())
+    bottle_body(draw, cell, fill, center=(0.0, 0.22), size=(0.56, 0.88), radius=0.1)
     blob(draw, cell, (-0.1, 0.16), (0.06, 0.2), mix(fill, WHITE, 0.3), outline=False)
     draw.rounded_rectangle(_px_box(cell, -0.1, -0.4, 0.1, -0.2), radius=cell.map_radius(0.03), fill=mix(fill, INK, 0.12), outline=INK, width=cell.stroke_width())
     draw.rounded_rectangle(_px_box(cell, -0.08, -0.58, 0.08, -0.38), radius=cell.map_radius(0.025), fill=pump, outline=INK, width=cell.stroke_width())

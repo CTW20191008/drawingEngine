@@ -52,7 +52,9 @@ def draw_main(card):
 def draw_cover(card):
     def paint(draw, size):
         margin = size * 0.08
-        rounded_panel(draw, (margin, margin, size - margin * 2, size - margin * 2), mix(PAPER, FILLS[card["items"][0]["id"]], 0.08))
+        hero = card["items"][0]["id"]
+        panel_fill = mix(PAPER, FILLS[hero], 0.08)
+        rounded_panel(draw, (margin, margin, size - margin * 2, size - margin * 2), panel_fill)
         if card["cardId"].startswith("card_color_"):
             # Centered 2x2 (was 0.22/0.58 left-heavy)
             cells = [
@@ -65,8 +67,8 @@ def draw_cover(card):
             for px, py, item_id in cells:
                 sticker_circle(draw, size * px, size * py, radius, FILLS[item_id])
         else:
-            hero = card["items"][0]["id"]
-            DRAWERS[hero](draw, (size * 0.16, size * 0.14, size * 0.68, size * 0.72))
+            hero_box = (size * 0.16, size * 0.14, size * 0.68, size * 0.72)
+            DRAWERS[hero](draw, hero_box)
         draw_frame(draw, size)
 
     return render_canvas(COVER_SIZE, paint)

@@ -1,8 +1,10 @@
 import math
+import random
 
-from ..colors import FILLS
+from ..colors import FILLS, INK
 from ..draw_common import mix
 from ..geom.cell import Cell
+from ..parts.sticker import sticker, sticker_shadow
 from ..primitives import blob, crescent, dots, ground_shadow, highlight, poly, stem_leaf, wedge
 
 WHITE = (255, 255, 255)
@@ -31,55 +33,47 @@ def recipe_banana(draw, box):
 
 
 def recipe_strawberry(draw, box):
+    """Published strawberry: hard pentagon badge, three triangle leaves, yellow seeds."""
     cell = Cell.from_box(box)
     fill = FILLS["item_strawberry"]
-    ground_shadow(draw, cell, footprint_width=0.72, y=0.78)
-    # Soft teardrop body (smooth poly) — readable as 🍓 without hard pentagon corners.
+    dark = mix(fill, INK, 0.28)
+    leaf_edge = (28, 92, 54)
+    cx, cy, s = cell.box_center(0.72)
+    sticker_shadow(draw, cell, (cx, cy + s * 0.08), s * 0.85)
     poly(
         draw,
         cell,
         [
-            (0.0, -0.62),
-            (0.42, -0.48),
-            (0.72, -0.1),
-            (0.62, 0.35),
-            (0.28, 0.72),
-            (0.0, 0.82),
-            (-0.28, 0.72),
-            (-0.62, 0.35),
-            (-0.72, -0.1),
-            (-0.42, -0.48),
+            (cx, cy - s * 0.85),
+            (cx + s * 0.78, cy - s * 0.15),
+            (cx + s * 0.45, cy + s * 0.85),
+            (cx - s * 0.45, cy + s * 0.85),
+            (cx - s * 0.78, cy - s * 0.15),
         ],
         fill,
-        samples_per_seg=10,
+        outline=dark,
+        smooth=False,
+        width=cell.norm_stroke(1),
     )
-    # Crown on top of the body.
-    for tip_x, tip_y, base_l, base_r in (
-        (-0.4, -0.94, (-0.5, -0.5), (-0.1, -0.56)),
-        (0.0, -1.0, (-0.22, -0.52), (0.22, -0.52)),
-        (0.4, -0.94, (0.1, -0.56), (0.5, -0.5)),
-    ):
-        poly(draw, cell, [base_l, (tip_x, tip_y), base_r], LEAF, smooth=False)
-    highlight(draw, cell, (-0.3, -0.08), (0.14, 0.2), fill, amount=0.4)
-    # Seeds kept off the highlight lobe.
-    dots(
-        draw,
-        cell,
-        [
-            (0.18, -0.12),
-            (0.38, 0.05),
-            (0.08, 0.12),
-            (-0.12, 0.22),
-            (0.3, 0.28),
-            (-0.32, 0.38),
-            (0.12, 0.42),
-            (-0.08, 0.55),
-            (0.28, 0.52),
-            (-0.22, 0.62),
-        ],
-        0.04,
-        SEED,
-    )
+    for ox in (-0.28, 0.0, 0.28):
+        poly(
+            draw,
+            cell,
+            [
+                (cx + ox * s, cy - s * 0.95),
+                (cx + (ox - 0.18) * s, cy - s * 0.55),
+                (cx + (ox + 0.18) * s, cy - s * 0.55),
+            ],
+            LEAF,
+            outline=leaf_edge,
+            smooth=False,
+            width=cell.norm_stroke(1),
+        )
+    rng = random.Random(5)
+    for _ in range(10):
+        ox = cx + rng.uniform(-s * 0.4, s * 0.4)
+        oy = cy + rng.uniform(-s * 0.2, s * 0.55)
+        blob(draw, cell, (ox + s * 0.04, oy + s * 0.04), s * 0.04, SEED, outline=False)
 
 
 def recipe_watermelon(draw, box):
@@ -108,43 +102,62 @@ def recipe_watermelon(draw, box):
 
 
 def recipe_peach(draw, box):
+    """Published peach: two overlapping ovals, highlight, small leaf and stem."""
     cell = Cell.from_box(box)
     fill = FILLS["item_peach"]
-    ground_shadow(draw, cell, footprint_width=0.78, y=0.76)
-    # Single smooth silhouette with a top cleft (avoids double outlines from two blobs).
+    dark = mix(fill, INK, 0.28)
+    leaf_edge = (28, 92, 54)
+    cx, cy, s = cell.box_center(0.7)
+    sticker_shadow(draw, cell, (cx, cy + s * 0.08), s)
+    blob(
+        draw,
+        cell,
+        (cx - s * 0.40, cy + s * 0.075),
+        (s * 0.60, s * 0.925),
+        fill,
+        outline=dark,
+        width=cell.norm_stroke(4),
+    )
+    blob(
+        draw,
+        cell,
+        (cx + s * 0.40, cy + s * 0.075),
+        (s * 0.60, s * 0.925),
+        mix(fill, (255, 255, 255), 0.08),
+        outline=dark,
+        width=cell.norm_stroke(4),
+    )
+    blob(
+        draw,
+        cell,
+        (cx - s * 0.30, cy - s * 0.25),
+        (s * 0.25, s * 0.25),
+        mix(fill, (255, 255, 255), 0.42),
+        outline=False,
+    )
+    poly(
+        draw,
+        cell,
+        [(cx, cy - s * 0.78), (cx + s * 0.05, cy - s * 1.12)],
+        BROWN,
+        closed=False,
+        outline=False,
+        smooth=False,
+        width=cell.norm_stroke(4),
+    )
     poly(
         draw,
         cell,
         [
-            (0.0, -0.58),
-            (0.22, -0.72),
-            (0.55, -0.45),
-            (0.72, 0.05),
-            (0.58, 0.5),
-            (0.22, 0.78),
-            (0.0, 0.72),
-            (-0.22, 0.78),
-            (-0.58, 0.5),
-            (-0.72, 0.05),
-            (-0.55, -0.45),
-            (-0.22, -0.72),
+            (cx, cy - s * 1.0),
+            (cx + s * 0.42, cy - s * 1.18),
+            (cx + s * 0.28, cy - s * 0.78),
         ],
-        fill,
-        samples_per_seg=10,
+        LEAF,
+        outline=leaf_edge,
+        smooth=False,
+        width=cell.norm_stroke(1),
     )
-    # Soft cleft groove down the center.
-    poly(
-        draw,
-        cell,
-        [(0.0, -0.48), (0.02, 0.08), (0.0, 0.55)],
-        mix(fill, cell.tokens.INK, 0.2),
-        closed=False,
-        outline=False,
-        smooth=True,
-        samples_per_seg=6,
-    )
-    highlight(draw, cell, (-0.34, -0.12), (0.2, 0.26), fill, amount=0.45)
-    stem_leaf(draw, cell, (0.0, -0.62), (0.08, -0.92), leaf_style="triangle", fill_stem=BROWN)
 
 
 def recipe_pear(draw, box):
@@ -353,3 +366,129 @@ def recipe_coconut(draw, box):
         )
     blob(draw, cell, (0.0, 0.06), 0.4, meat, outline=False)
     dots(draw, cell, [(-0.12, -0.08), (0.12, -0.08), (0.0, 0.08)], 0.042, ink)
+
+
+def recipe_apple(draw, box):
+    cell = Cell.from_box(box)
+    fill = FILLS["item_apple"]
+    dark = mix(fill, INK, 0.28)
+    leaf_edge = (24, 90, 50)
+    cx, cy, s = cell.box_center(0.64)
+    sticker_shadow(draw, cell, (cx, cy + s * 0.08), s * 0.92)
+    blob(
+        draw,
+        cell,
+        (cx, cy + s * 0.09),
+        (s, s * 0.91),
+        fill,
+        outline=dark,
+        width=cell.norm_stroke(5),
+    )
+    highlight(
+        draw,
+        cell,
+        (cx - s * 0.44, cy - s * 0.24),
+        (s * 0.28, s * 0.26),
+        fill,
+        amount=0.48,
+    )
+    poly(
+        draw,
+        cell,
+        [(cx, cy - s * 0.78), (cx + s * 0.1, cy - s * 1.18)],
+        BROWN,
+        closed=False,
+        outline=False,
+        smooth=False,
+        width=cell.radius_stroke(s, 0.07),
+    )
+    poly(
+        draw,
+        cell,
+        [
+            (cx + s * 0.02, cy - s * 1.02),
+            (cx + s * 0.62, cy - s * 1.22),
+            (cx + s * 0.46, cy - s * 0.7),
+        ],
+        LEAF,
+        outline=leaf_edge,
+        smooth=False,
+        width=cell.norm_stroke(1),
+    )
+    poly(
+        draw,
+        cell,
+        [(cx + s * 0.08, cy - s * 0.98), (cx + s * 0.5, cy - s * 0.96)],
+        leaf_edge,
+        closed=False,
+        outline=False,
+        smooth=False,
+        width=cell.radius_stroke(s, 0.03, minimum=2),
+    )
+
+
+def recipe_orange(draw, box):
+    cell = Cell.from_box(box)
+    fill = FILLS["item_orange"]
+    cx, cy, s = cell.box_center(0.7)
+    sticker(draw, cell, (cx, cy), s, fill)
+    poly(
+        draw,
+        cell,
+        [
+            (cx - s * 0.02, cy - s * 0.92),
+            (cx + s * 0.42, cy - s * 1.18),
+            (cx + s * 0.28, cy - s * 0.7),
+        ],
+        LEAF,
+        outline=(28, 92, 54),
+        smooth=False,
+        width=cell.norm_stroke(1),
+    )
+    rng = random.Random(3)
+    speckles = []
+    for _ in range(8):
+        ox = cx + s * rng.uniform(-0.45, 0.45) + s * 0.03
+        oy = cy + s * rng.uniform(-0.4, 0.45) + s * 0.03
+        speckles.append((ox, oy))
+    dots(draw, cell, speckles, s * 0.03, mix(fill, INK, 0.18))
+
+
+def recipe_grape(draw, box):
+    cell = Cell.from_box(box)
+    fill = FILLS["item_grape"]
+    dark = mix(fill, INK, 0.25)
+    cx, cy, s = cell.box_center(0.86)
+    points = [
+        (0, 0.42),
+        (-0.28, 0.18),
+        (0.28, 0.18),
+        (-0.48, -0.08),
+        (0, -0.08),
+        (0.48, -0.08),
+        (-0.22, -0.36),
+        (0.22, -0.36),
+        (0, -0.58),
+    ]
+    radius = s * 0.24
+    for px, py in points:
+        berry = fill if (px + py) > -0.2 else dark
+        sticker(draw, cell, (cx + px * s, cy + py * s), radius, berry, shadow=False)
+    poly(
+        draw,
+        cell,
+        [(cx, cy - s * 0.78), (cx, cy - s * 1.05)],
+        (92, 58, 36),
+        closed=False,
+        outline=False,
+        smooth=False,
+        width=cell.norm_stroke(4),
+    )
+    blob(
+        draw,
+        cell,
+        (cx + s * 0.16, cy - s * 0.95),
+        (s * 0.16, s * 0.17),
+        LEAF,
+        outline=False,
+    )
