@@ -30,7 +30,7 @@ def synthesize(word, url):
             dest.unlink()
         subprocess.check_call(["afconvert", "-f", "WAVE", "-d", "LEI16", str(aiff), str(wav)])
         # Apple m4af (not mp4f) matches the rest of the catalog clips.
-        subprocess.check_call(["afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(wav), str(dest)])
+        subprocess.check_call(["afconvert", "-f", "m4af", "-d", "aac", "-b", "32000", str(wav), str(dest)])
     if not dest.exists() or dest.stat().st_size < 1000:
         raise RuntimeError(f"m4a conversion failed for {word}")
     return dest

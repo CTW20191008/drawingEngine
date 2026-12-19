@@ -70,6 +70,78 @@ def draw_bridge(draw, box):
     recipe_bridge(draw, box)
 
 
+def draw_school(draw, box):
+    from ..recipes.places import recipe_school
+
+    recipe_school(draw, box)
+
+
+def draw_library(draw, box):
+    from ..recipes.places import recipe_library
+
+    recipe_library(draw, box)
+
+
+def draw_bank(draw, box):
+    from ..recipes.places import recipe_bank
+
+    recipe_bank(draw, box)
+
+
+def draw_house(draw, box):
+    from ..recipes.places import recipe_house
+
+    recipe_house(draw, box)
+
+
+def draw_church(draw, box):
+    from ..recipes.places import recipe_church
+
+    recipe_church(draw, box)
+
+
+def draw_tower(draw, box):
+    from ..recipes.places import recipe_tower
+
+    recipe_tower(draw, box)
+
+
+def draw_castle(draw, box):
+    from ..recipes.places import recipe_castle
+
+    recipe_castle(draw, box)
+
+
+def draw_factory(draw, box):
+    from ..recipes.places import recipe_factory
+
+    recipe_factory(draw, box)
+
+
+def draw_stadium(draw, box):
+    from ..recipes.places import recipe_stadium
+
+    recipe_stadium(draw, box)
+
+
+def draw_cinema(draw, box):
+    from ..recipes.places import recipe_cinema
+
+    recipe_cinema(draw, box)
+
+
+def draw_theater(draw, box):
+    from ..recipes.places import recipe_theater
+
+    recipe_theater(draw, box)
+
+
+def draw_zoo(draw, box):
+    from ..recipes.places import recipe_zoo
+
+    recipe_zoo(draw, box)
+
+
 DRAWERS = {
     "item_hotel": draw_hotel,
     "item_airport": draw_airport,
@@ -83,4 +155,16 @@ DRAWERS = {
     "item_museum": draw_museum,
     "item_beach": draw_beach,
     "item_bridge": draw_bridge,
+    "item_school": draw_school,
+    "item_library": draw_library,
+    "item_bank": draw_bank,
+    "item_house": draw_house,
+    "item_church": draw_church,
+    "item_tower": draw_tower,
+    "item_castle": draw_castle,
+    "item_factory": draw_factory,
+    "item_stadium": draw_stadium,
+    "item_cinema": draw_cinema,
+    "item_theater": draw_theater,
+    "item_zoo": draw_zoo,
 }
