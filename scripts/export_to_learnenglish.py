@@ -26,33 +26,37 @@ def main():
     )
     args = parser.parse_args()
 
-    src_root = dist_root() / "miniprogram" / "assets"
-    dest_root = learnenglish_root() / "miniprogram" / "assets"
+    src_root = dist_root() / "miniprogram"
+    dest_root = learnenglish_root() / "miniprogram"
     if not src_root.is_dir():
         print(f"nothing to export: {src_root} missing (run generate_assets first)", file=sys.stderr)
         return 1
-    if not dest_root.parent.is_dir():
-        print(f"learnEnglish assets parent missing: {dest_root.parent}", file=sys.stderr)
+    if not dest_root.is_dir():
+        print(f"learnEnglish miniprogram missing: {dest_root}", file=sys.stderr)
         return 1
 
-    subdirs = ["images"] if args.images_only else ["images", "audio"]
     copied = 0
-    for sub in subdirs:
-        src = src_root / sub
-        if not src.is_dir():
+    for path in src_root.rglob("*"):
+        if not path.is_file():
             continue
-        dest = dest_root / sub
-        for path in src.rglob("*"):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(src_root)
-            target = dest_root / rel
-            print(f"{rel}")
-            if args.dry_run:
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
-            copied += 1
+        rel = path.relative_to(src_root)
+        parts = rel.parts
+        is_cover = parts[:2] == ("assets", "images") and path.name.endswith("_cover.png")
+        is_study = parts[:1] and parts[0].startswith("packageStudy") and (
+            (len(parts) >= 3 and parts[1] == "assets" and parts[2] == "images")
+            or (len(parts) >= 3 and parts[1] == "assets" and parts[2] == "audio")
+        )
+        if args.images_only and path.suffix.lower() != ".png":
+            continue
+        if not (is_cover or is_study):
+            continue
+        target = dest_root / rel
+        print(f"{rel}")
+        if args.dry_run:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        copied += 1
     if args.dry_run:
         print("dry-run only")
     else:

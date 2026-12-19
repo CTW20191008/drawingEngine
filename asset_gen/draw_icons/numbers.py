@@ -69,6 +69,14 @@ def _glyph(fill):
     return INK if luma > 160 else (255, 248, 236)
 
 
+def _digit_x_extent(digit, scale, center_one):
+    hw = scale * 0.32
+    th = scale * 0.1
+    if digit == 1 and center_one:
+        return -th, th
+    return -(hw + th), hw + th
+
+
 def _draw_digit(draw, cx, cy, s, pattern, ink, center_one=False):
     span = s * 0.58
     hw = s * 0.32
@@ -104,10 +112,17 @@ def draw_number(draw, box, item_id):
         _draw_digit(draw, cx, cy, s, _DIGIT[digits[0]], ink)
         return
     # Two-digit numbers sit side by side inside the same sticker circle.
+    # A centered 1 is narrower than the other digits, so shift the pair until
+    # the ink bounds land on the circle center.
     scale = s * 0.72
     gap = s * 0.38
-    _draw_digit(draw, cx - gap, cy, scale, _DIGIT[digits[0]], ink)
-    _draw_digit(draw, cx + gap, cy, scale, _DIGIT[digits[1]], ink)
+    left_lo, _left_hi = _digit_x_extent(digits[0], scale, digits[0] == 1)
+    _right_lo, right_hi = _digit_x_extent(digits[1], scale, digits[1] == 1)
+    ink_left = -gap + left_lo
+    ink_right = gap + right_hi
+    shift = -(ink_left + ink_right) / 2
+    _draw_digit(draw, cx - gap + shift, cy, scale, _DIGIT[digits[0]], ink, center_one=digits[0] == 1)
+    _draw_digit(draw, cx + gap + shift, cy, scale, _DIGIT[digits[1]], ink, center_one=digits[1] == 1)
 
 
 DRAWERS = {

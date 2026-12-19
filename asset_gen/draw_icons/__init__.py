@@ -13,6 +13,10 @@ from .nature import DRAWERS as NATURE_DRAWERS
 from .kitchen import DRAWERS as KITCHEN_DRAWERS
 from .toys import DRAWERS as TOYS_DRAWERS
 from .places import DRAWERS as PLACE_DRAWERS
+from .actions import DRAWERS as ACTION_DRAWERS
+from .shapes import DRAWERS as SHAPE_DRAWERS
+from .daily import DRAWERS as DAILY_DRAWERS
+from .geometry import DRAWERS as GEOMETRY_DRAWERS
 
 DRAWERS = {}
 DRAWERS.update(COLOR_DRAWERS)
@@ -30,3 +34,7 @@ DRAWERS.update(NATURE_DRAWERS)
 DRAWERS.update(KITCHEN_DRAWERS)
 DRAWERS.update(TOYS_DRAWERS)
 DRAWERS.update(PLACE_DRAWERS)
+DRAWERS.update(ACTION_DRAWERS)
+DRAWERS.update(SHAPE_DRAWERS)
+DRAWERS.update(DAILY_DRAWERS)
+DRAWERS.update(GEOMETRY_DRAWERS)
