@@ -12,7 +12,8 @@ from asset_gen.cards_loader import load_cards
 from asset_gen.colors import PANELS
 from asset_gen.draw_icons import DRAWERS
 from asset_gen.paths import cards_path, dist_root, learnenglish_root
-from asset_gen.render import active_skin, draw_cover, draw_main, save_png
+from asset_gen.render import active_skin, draw_cover, draw_main, draw_scene_cover, draw_scene_main, save_png
+from asset_gen.scenes import SCENE_DRAWERS, is_scene_card, scene_hotspots
 
 
 def is_special_card(card):
@@ -25,6 +26,15 @@ def missing_item_ids(card):
         item_id = item["id"]
         if item_id not in DRAWERS or item_id not in PANELS:
             missing.append(item_id)
+    return missing
+
+
+def missing_scene_ids(card):
+    boxes = scene_hotspots(card["cardId"])
+    missing = []
+    for item in card["items"]:
+        if item["id"] not in SCENE_DRAWERS or item["id"] not in boxes:
+            missing.append(item["id"])
     return missing
 
 
@@ -52,6 +62,26 @@ def main():
             continue
         if is_special_card(card):
             print(f"skip {card['cardId']}: special card")
+            continue
+        if is_scene_card(card):
+            missing = missing_scene_ids(card)
+            if missing:
+                print(f"skip {card['cardId']}: missing scene drawer or hotspot for {', '.join(missing)}")
+                continue
+            skin = active_skin(card)
+            main_path = save_png(draw_scene_main(card), skin["mainImage"])
+            cover_path = save_png(draw_scene_cover(card), skin["coverImage"])
+            print(f"{main_path.name} {main_path.stat().st_size} bytes")
+            print(f"{cover_path.name} {cover_path.stat().st_size} bytes")
+            if images_only:
+                continue
+            seen = set()
+            for item in card["items"]:
+                if item["audioUrl"] in seen:
+                    continue
+                seen.add(item["audioUrl"])
+                audio = synthesize(item["word"], item["audioUrl"])
+                print(f"{audio.name} {audio.stat().st_size} bytes")
             continue
         missing = missing_item_ids(card)
         if missing:

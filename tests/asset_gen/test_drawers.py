@@ -6,6 +6,7 @@ from pathlib import Path
 from asset_gen.cards_loader import load_cards
 from asset_gen.draw_icons import DRAWERS
 from asset_gen.paths import cards_path
+from asset_gen.scenes import is_scene_card
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -16,6 +17,8 @@ class DrawerRegistryTests(unittest.TestCase):
         missing = []
         for card in cards:
             if card.get("category") == "Special" or (card.get("ext") or {}).get("special"):
+                continue
+            if is_scene_card(card):
                 continue
             for item in card["items"]:
                 if item["id"] not in DRAWERS:
