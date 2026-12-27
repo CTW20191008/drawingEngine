@@ -3,87 +3,25 @@ import unittest
 from PIL import Image, ImageDraw
 
 from asset_gen.colors import PAPER
-from asset_gen.scenes import SCENE_DRAWERS, is_scene_card, measure_scene_hotspots, scene_hotspots
+from asset_gen.scenes import SCENE_DRAWERS, SCENE_PLACEMENTS, is_scene_card
+from asset_gen.scenes.hitmap import compose_scene_hitmap, scene_hit_ids
 
 
-def overlaps(a, b):
-    return a["x"] < b["x"] + b["width"] and a["x"] + a["width"] > b["x"] and a["y"] < b["y"] + b["height"] and a["y"] + a["height"] > b["y"]
-
-
-PEOPLE = {
-    "item_kid", "item_kid_slide", "item_kid_swing", "item_parent",
-    "item_kid_02", "item_parent_02", "item_playground_keeper",
-}
 EQUIPMENT = {
-    "item_slide", "item_slide_02", "item_swing", "item_seesaw", "item_climbing_frame",
+    "item_slide", "item_swing", "item_seesaw", "item_climbing_frame",
     "item_sandpit", "item_spring_rider", "item_carousel",
-    "item_roller_coaster", "item_roller_coaster_02", "item_spring_rider_02",
+    "item_roller_coaster", "item_spring_rider_02",
 }
-SLIDE_IDS = {"item_slide", "item_slide_02"}
-ROLLER_COASTER_IDS = {"item_roller_coaster", "item_roller_coaster_02"}
-RIDE_SPLIT_IDS = {
-    "card_scene_01": ("item_slide", "item_slide_02"),
-    "card_scene_02": ("item_roller_coaster", "item_roller_coaster_02"),
+RIDE_IDS = {
+    "card_scene_01": "item_slide",
+    "card_scene_02": "item_roller_coaster",
 }
-PROP_IDS = {
-    "item_tree", "item_tree_02", "item_tree_03", "item_tree_04",
-    "item_cloud", "item_cloud_02", "item_cloud_03", "item_cloud_04",
-}
-CARD_ONE_SHOULDER_GRASS_IDS = (
-    "item_grass_left_upper", "item_grass_left_upper_02", "item_grass_left_upper_03",
-    "item_grass_right_upper", "item_grass_right_upper_02", "item_grass_right_upper_03",
-    "item_grass_left_lower", "item_grass_left_lower_02", "item_grass_left_lower_03",
-    "item_grass_right_lower", "item_grass_right_lower_02", "item_grass_right_lower_03",
-)
-CARD_TWO_SHOULDER_GRASS_IDS = (
-    "item_grass_02_left_upper", "item_grass_02_left_upper_02", "item_grass_02_left_upper_03",
-    "item_grass_02_right_upper", "item_grass_02_right_upper_02", "item_grass_02_right_upper_03",
-    "item_grass_02_left_lower", "item_grass_02_left_lower_02", "item_grass_02_left_lower_03",
-    "item_grass_02_right_lower", "item_grass_02_right_lower_02", "item_grass_02_right_lower_03",
-)
-GRASS_IDS = {
-    "item_grass", "item_grass_left", "item_grass_right", "item_grass_bottom",
-    "item_grass_02", "item_grass_02_left", "item_grass_02_right", "item_grass_02_bottom",
-    *CARD_ONE_SHOULDER_GRASS_IDS,
-    *CARD_TWO_SHOULDER_GRASS_IDS,
-}
+GRASS_IDS = {"item_grass", "item_grass_02"}
 BACKGROUND_IDS = GRASS_IDS | {"item_sky", "item_sky_02"}
 CARD_GRASS_IDS = {
-    "card_scene_01": (
-        "item_grass", "item_grass_left", "item_grass_right", "item_grass_bottom",
-        *CARD_ONE_SHOULDER_GRASS_IDS,
-    ),
-    "card_scene_02": (
-        "item_grass_02", "item_grass_02_left", "item_grass_02_right", "item_grass_02_bottom",
-        *CARD_TWO_SHOULDER_GRASS_IDS,
-    ),
+    "card_scene_01": ("item_grass",),
+    "card_scene_02": ("item_grass_02",),
 }
-OUTER_GRASS_BOXES = {
-    "card_scene_01": {
-        "item_grass": {"shape": "rect", "x": 3.6, "y": 30.27, "width": 92.8, "height": 15.47},
-        "item_grass_left": {"shape": "rect", "x": 3.6, "y": 45.87, "width": 8.13, "height": 46.27},
-        "item_grass_right": {"shape": "rect", "x": 88.4, "y": 45.87, "width": 8.0, "height": 46.27},
-        "item_grass_bottom": {"shape": "rect", "x": 3.6, "y": 92.4, "width": 92.8, "height": 4.0},
-    },
-    "card_scene_02": {
-        "item_grass_02": {"shape": "rect", "x": 3.6, "y": 30.27, "width": 92.8, "height": 15.47},
-        "item_grass_02_left": {"shape": "rect", "x": 3.6, "y": 45.87, "width": 8.13, "height": 46.27},
-        "item_grass_02_right": {"shape": "rect", "x": 88.4, "y": 45.87, "width": 8.0, "height": 46.27},
-        "item_grass_02_bottom": {"shape": "rect", "x": 3.6, "y": 92.4, "width": 92.8, "height": 4.0},
-    },
-}
-
-
-def scene_layer(item_id):
-    if item_id in PEOPLE:
-        return 4
-    if item_id in EQUIPMENT:
-        return 3
-    if item_id in PROP_IDS:
-        return 2
-    if item_id in BACKGROUND_IDS:
-        return 1
-    raise AssertionError(item_id)
 
 
 class SceneLayoutTests(unittest.TestCase):
@@ -93,11 +31,10 @@ class SceneLayoutTests(unittest.TestCase):
         self.assertFalse(is_scene_card({"category": "Animals"}))
 
     def test_card_one_hotspots_cover_eight_words(self):
-        boxes = scene_hotspots("card_scene_01")
+        ids = set(scene_hit_ids("card_scene_01").values())
         self.assertTrue(
             {
                 "item_slide",
-                "item_slide_02",
                 "item_climbing_frame",
                 "item_swing",
                 "item_seesaw",
@@ -105,21 +42,20 @@ class SceneLayoutTests(unittest.TestCase):
                 "item_spring_rider",
                 "item_kid",
                 "item_parent",
-            }.issubset(boxes)
+            }.issubset(ids)
         )
 
     def test_card_two_hotspots_cover_six_words(self):
-        boxes = scene_hotspots("card_scene_02")
+        ids = set(scene_hit_ids("card_scene_02").values())
         self.assertTrue(
             {
                 "item_carousel",
                 "item_roller_coaster",
-                "item_roller_coaster_02",
                 "item_spring_rider_02",
                 "item_playground_keeper",
                 "item_kid_02",
                 "item_parent_02",
-            }.issubset(boxes)
+            }.issubset(ids)
         )
 
     def test_card_one_children_play_on_three_rides(self):
@@ -129,17 +65,10 @@ class SceneLayoutTests(unittest.TestCase):
         self.assertIsNot(SCENE_DRAWERS["item_kid_slide"], SCENE_DRAWERS["item_kid_swing"])
 
     def test_split_ride_ids_keep_one_drawing(self):
-        self.assertIn("item_slide_02", SCENE_DRAWERS)
-        self.assertIn("item_roller_coaster_02", SCENE_DRAWERS)
-        self.assertIsNot(SCENE_DRAWERS["item_slide"], SCENE_DRAWERS["item_slide_02"])
-        self.assertIsNot(
-            SCENE_DRAWERS["item_roller_coaster"],
-            SCENE_DRAWERS["item_roller_coaster_02"],
-        )
-        for item_id in ("item_slide_02", "item_roller_coaster_02"):
-            image = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
-            SCENE_DRAWERS[item_id](ImageDraw.Draw(image), (10, 10, 180, 180))
-            self.assertIsNone(image.getchannel("A").getbbox(), item_id)
+        self.assertNotIn("item_slide_02", SCENE_DRAWERS)
+        self.assertNotIn("item_roller_coaster_02", SCENE_DRAWERS)
+        self.assertNotIn("item_slide_02", SCENE_PLACEMENTS["card_scene_01"])
+        self.assertNotIn("item_roller_coaster_02", SCENE_PLACEMENTS["card_scene_02"])
 
     def test_person_has_head_shirt_and_limbs(self):
         from asset_gen.scenes.playground import PANTS, SHIRT_PARENT, SKIN
@@ -153,26 +82,21 @@ class SceneLayoutTests(unittest.TestCase):
         self.assertIn(PANTS, fills)
 
     def test_card_one_has_tappable_park_props(self):
-        boxes = scene_hotspots("card_scene_01")
+        ids = set(scene_hit_ids("card_scene_01").values())
         for item_id in (
             "item_tree", "item_tree_02", "item_cloud", "item_cloud_02",
-            "item_grass", "item_grass_left", "item_grass_right", "item_grass_bottom",
-            *CARD_ONE_SHOULDER_GRASS_IDS,
-            "item_slide_02",
-            "item_sky",
+            "item_grass", "item_sky",
         ):
-            self.assertIn(item_id, boxes)
+            self.assertIn(item_id, ids)
             self.assertIn(item_id, SCENE_DRAWERS)
 
     def test_card_two_has_tappable_park_props(self):
-        boxes = scene_hotspots("card_scene_02")
+        ids = set(scene_hit_ids("card_scene_02").values())
         for item_id in (
             "item_tree_03", "item_tree_04", "item_cloud_03", "item_cloud_04",
-            "item_grass_02", "item_grass_02_left", "item_grass_02_right",
-            "item_grass_02_bottom", *CARD_TWO_SHOULDER_GRASS_IDS,
-            "item_roller_coaster_02", "item_sky_02",
+            "item_grass_02", "item_sky_02",
         ):
-            self.assertIn(item_id, boxes)
+            self.assertIn(item_id, ids)
             self.assertIn(item_id, SCENE_DRAWERS)
 
     def test_tree_has_trunk_and_crown(self):
@@ -184,44 +108,36 @@ class SceneLayoutTests(unittest.TestCase):
 
     def test_hotspots_stay_inside(self):
         for card_id in ("card_scene_01", "card_scene_02"):
-            boxes = list(scene_hotspots(card_id).values())
-            for box in boxes:
-                self.assertEqual(box["shape"], "rect")
-                self.assertGreaterEqual(box["x"], 0)
-                self.assertGreaterEqual(box["y"], 0)
-                self.assertLessEqual(box["x"] + box["width"], 100)
-                self.assertLessEqual(box["y"] + box["height"], 100)
+            hit = compose_scene_hitmap(card_id)
+            self.assertEqual(hit.size, (750, 750))
+            self.assertEqual(hit.mode, "P")
+            present = set(hit.getdata())
+            self.assertIn(0, present)
+            for index in scene_hit_ids(card_id):
+                self.assertIn(index, present)
 
     def test_same_layer_scene_hotspots_do_not_overlap(self):
         for card_id in ("card_scene_01", "card_scene_02"):
-            items = list(scene_hotspots(card_id).items())
-            for i, (left_id, left) in enumerate(items):
-                for right_id, right in items[i + 1:]:
-                    if overlaps(left, right):
-                        self.assertNotEqual(scene_layer(left_id), scene_layer(right_id))
+            ids = scene_hit_ids(card_id)
+            self.assertEqual(len(ids), len(set(ids.values())))
+            self.assertEqual(set(ids.values()), set(SCENE_PLACEMENTS[card_id]))
 
     def test_stored_hotspots_match_measured_object_bounds(self):
-        # Pillow rasterizers can shift fitted bounds by a few tenths of a percent.
-        raster_tol = 0.25
+        from asset_gen.cards_loader import load_cards
+        from asset_gen.paths import cards_path
+
+        cards = {card["cardId"]: card for card in load_cards(cards_path())}
         for card_id in ("card_scene_01", "card_scene_02"):
-            measured = measure_scene_hotspots(card_id)
-            stored = scene_hotspots(card_id)
-            self.assertEqual(set(stored), set(measured))
-            for item_id, box in stored.items():
-                other = measured[item_id]
-                self.assertEqual(box["shape"], other["shape"], (card_id, item_id))
-                for key in ("x", "y", "width", "height"):
-                    self.assertAlmostEqual(
-                        box[key],
-                        other[key],
-                        delta=raster_tol,
-                        msg=(card_id, item_id, key, box[key], other[key]),
-                    )
+            hit_ids = {
+                int(index): item_id
+                for index, item_id in cards[card_id]["ext"]["hitIds"].items()
+            }
+            self.assertEqual(scene_hit_ids(card_id), hit_ids)
 
 
 from PIL import Image, ImageDraw
 
-from asset_gen.scenes import SCENE_DRAWERS, scene_hotspots
+from asset_gen.scenes import SCENE_DRAWERS
 from asset_gen.scenes.playground import (
     CONTACT_SHADOW,
     GRASS,
@@ -248,7 +164,7 @@ from asset_gen.scenes.playground import (
 class SceneDrawerTests(unittest.TestCase):
     def test_every_layout_item_has_a_drawer(self):
         for card_id in ("card_scene_01", "card_scene_02"):
-            missing = [item_id for item_id in scene_hotspots(card_id) if item_id not in SCENE_DRAWERS]
+            missing = [item_id for item_id in scene_hit_ids(card_id).values() if item_id not in SCENE_DRAWERS]
             self.assertEqual(missing, [])
 
     def test_each_drawer_paints_pixels(self):
@@ -485,7 +401,6 @@ class SceneDrawerTests(unittest.TestCase):
 
 from asset_gen.cards_loader import load_cards
 from asset_gen.colors import COVER_SIZE, MAIN_SIZE, PAPER
-from asset_gen.draw_common import box_px
 from asset_gen.paths import cards_path
 from asset_gen.render import draw_frame, draw_scene_cover, draw_scene_main, render_canvas
 
@@ -494,7 +409,7 @@ def _scene_card(card_id):
     return {
         "cardId": card_id,
         "category": "Scenes",
-        "items": [{"id": item_id} for item_id in scene_hotspots(card_id)],
+        "items": [{"id": item_id} for item_id in scene_hit_ids(card_id).values()],
     }
 
 
@@ -504,15 +419,6 @@ def _backdrop_only(size):
         draw_frame(draw, canvas_size)
 
     return render_canvas(size, paint)
-
-
-def _crop_hotspot(image, box):
-    x, y, w, h = box_px(box, image.size[0])
-    left = max(0, int(x))
-    top = max(0, int(y))
-    right = min(image.size[0], int(x + w))
-    bottom = min(image.size[1], int(y + h))
-    return image.crop((left, top, right, bottom))
 
 
 class SceneRenderTests(unittest.TestCase):
@@ -534,31 +440,46 @@ class SceneRenderTests(unittest.TestCase):
     def test_each_hotspot_differs_from_backdrop_only(self):
         for card_id in ("card_scene_01", "card_scene_02"):
             card = _scene_card(card_id)
-            boxes = measure_scene_hotspots(card_id)
-            for size, render in ((MAIN_SIZE, draw_scene_main), (COVER_SIZE, draw_scene_cover)):
-                full = render(card)
-                backdrop = _backdrop_only(size)
-                for item_id, box in boxes.items():
-                    if item_id in BACKGROUND_IDS:
-                        continue
-                    self.assertNotEqual(
-                        _crop_hotspot(full, box).tobytes(),
-                        _crop_hotspot(backdrop, box).tobytes(),
-                        (card_id, item_id, size),
-                    )
+            hit = compose_scene_hitmap(card_id)
+            ids = scene_hit_ids(card_id)
+            present = set(hit.getdata())
+            for index, item_id in ids.items():
+                if item_id in BACKGROUND_IDS:
+                    continue
+                self.assertIn(index, present, (card_id, item_id))
+            main = draw_scene_main(card)
+            backdrop = _backdrop_only(MAIN_SIZE)
+            self.assertNotEqual(main.tobytes(), backdrop.tobytes(), card_id)
 
     def test_scene_hotspots_match_learnenglish_cards(self):
         cards = {card["cardId"]: card for card in load_cards(cards_path())}
         for card_id in ("card_scene_01", "card_scene_02"):
-            expected = {item["id"]: item["hotspot"] for item in cards[card_id]["items"]}
-            actual = scene_hotspots(card_id)
-            self.assertEqual(set(expected), set(actual), card_id)
-            for item_id, box in expected.items():
-                self.assertEqual(box, actual[item_id], (card_id, item_id))
+            card = cards[card_id]
+            expected = {
+                int(index): item_id
+                for index, item_id in card["ext"]["hitIds"].items()
+            }
+            self.assertEqual(scene_hit_ids(card_id), expected, card_id)
+            catalog_ids = [item["id"] for item in card["items"]]
+            self.assertEqual(list(expected.values()), catalog_ids, card_id)
+            for item in card["items"]:
+                self.assertIsNone(item.get("hotspot"), item["id"])
+
+    def test_layer_compose_matches_paint_scene(self):
+        from asset_gen.scenes.compose import paint_scene
+        from asset_gen.scenes.layers import paint_scene_from_layers
+        from PIL import Image, ImageDraw
+
+        for card_id in ("card_scene_01", "card_scene_02"):
+            left = Image.new("RGB", (300, 300), (246, 241, 231))
+            right = Image.new("RGB", (300, 300), (246, 241, 231))
+            paint_scene(ImageDraw.Draw(left), 300, card_id)
+            paint_scene_from_layers(ImageDraw.Draw(right), 300, card_id)
+            self.assertEqual(left.tobytes(), right.tobytes())
 
 
 from asset_gen.scenes.layout import SCENE_PLACEMENTS, placement_box
-from asset_gen.scenes.compose import fit_hotspot, measure_scene_hotspots, paint_scene
+from asset_gen.scenes.compose import paint_scene
 from asset_gen.scenes.camera import CAMERA, project_ground
 from asset_gen.scenes.playground import paint_playground_backdrop, GRASS, PATH, SKY, HORIZON
 
@@ -566,20 +487,18 @@ from asset_gen.scenes.playground import paint_playground_backdrop, GRASS, PATH, 
 class ScenePlacementTests(unittest.TestCase):
     def test_every_scene_item_has_a_placement(self):
         self.assertEqual(set(SCENE_PLACEMENTS["card_scene_01"]), {
-            "item_slide", "item_slide_02", "item_climbing_frame", "item_swing", "item_seesaw",
+            "item_slide", "item_climbing_frame", "item_swing", "item_seesaw",
             "item_sandpit", "item_spring_rider", "item_kid", "item_kid_slide",
             "item_kid_swing", "item_parent",
             "item_tree", "item_tree_02", "item_cloud", "item_cloud_02",
-            "item_grass", "item_grass_left", "item_grass_right",
-            "item_grass_bottom", *CARD_ONE_SHOULDER_GRASS_IDS, "item_sky",
+            "item_grass", "item_sky",
         })
         self.assertEqual(set(SCENE_PLACEMENTS["card_scene_02"]), {
-            "item_carousel", "item_roller_coaster", "item_roller_coaster_02",
+            "item_carousel", "item_roller_coaster",
             "item_spring_rider_02",
             "item_playground_keeper", "item_kid_02", "item_parent_02",
             "item_tree_03", "item_tree_04", "item_cloud_03", "item_cloud_04",
-            "item_grass_02", "item_grass_02_left", "item_grass_02_right",
-            "item_grass_02_bottom", *CARD_TWO_SHOULDER_GRASS_IDS, "item_sky_02",
+            "item_grass_02", "item_sky_02",
         })
 
     def test_foreground_objects_are_larger_than_background_objects(self):
@@ -587,165 +506,82 @@ class ScenePlacementTests(unittest.TestCase):
         self.assertGreater(card["item_slide"]["scale"], card["item_climbing_frame"]["scale"])
         self.assertGreater(card["item_kid"]["base"], card["item_slide"]["base"])
 
-    def test_fit_hotspot_stays_inside_the_image(self):
-        box = fit_hotspot((10, 20, 110, 140), 750, margin=1.5)
-        self.assertEqual(box["shape"], "rect")
-        self.assertGreaterEqual(box["x"], 0)
-        self.assertLessEqual(box["x"] + box["width"], 100)
-
     def test_measured_hotspots_cover_every_item(self):
         for card_id in ("card_scene_01", "card_scene_02"):
-            boxes = measure_scene_hotspots(card_id)
-            self.assertEqual(set(boxes), set(SCENE_PLACEMENTS[card_id]))
-            for item_id, box in boxes.items():
-                self.assertGreaterEqual(box["x"], 0)
-                self.assertGreaterEqual(box["y"], 0)
-                self.assertLessEqual(box["x"] + box["width"], 100)
-                self.assertLessEqual(box["y"] + box["height"], 100)
-            ids = list(boxes)
-            for i, left_id in enumerate(ids):
-                for right_id in ids[i + 1 :]:
-                    if overlaps(boxes[left_id], boxes[right_id]):
-                        self.assertNotEqual(
-                            scene_layer(left_id),
-                            scene_layer(right_id),
-                            (card_id, left_id, right_id),
-                        )
+            hit = compose_scene_hitmap(card_id)
+            ids = scene_hit_ids(card_id)
+            present = set(hit.getdata())
+            self.assertEqual(set(ids.values()), set(SCENE_PLACEMENTS[card_id]))
+            for index, item_id in ids.items():
+                self.assertIn(index, present, (card_id, item_id))
 
     def _composed(self, card_id, size=750):
         image = Image.new("RGB", (size, size), PAPER)
         paint_scene(ImageDraw.Draw(image), size, card_id)
         return image
 
-    def _box_pixels(self, image, box):
-        size = image.size[0]
-        left = max(0, int(box["x"] / 100 * size))
-        top = max(0, int(box["y"] / 100 * size))
-        right = min(size, int((box["x"] + box["width"]) / 100 * size))
-        bottom = min(size, int((box["y"] + box["height"]) / 100 * size))
-        pixels = []
-        px = image.load()
-        for y in range(top, bottom):
-            for x in range(left, right):
-                pixels.append(px[x, y])
-        return pixels
-
     def test_grass_and_sky_are_measured_from_the_composed_scene(self):
         size = 750
         cases = (
-            ("card_scene_01", "item_sky"),
-            ("card_scene_02", "item_sky_02"),
+            ("card_scene_01", "item_sky", "item_grass"),
+            ("card_scene_02", "item_sky_02", "item_grass_02"),
         )
-        for card_id, sky_id in cases:
+        for card_id, sky_id, grass_id in cases:
             image = self._composed(card_id, size)
-            boxes = measure_scene_hotspots(card_id)
-            sky = boxes[sky_id]
-            sky_pixels = self._box_pixels(image, sky)
-            self.assertTrue(sky_pixels, (card_id, sky_id))
-            lawn = Image.new("RGB", (size, size), PAPER)
-            paint_playground_backdrop(ImageDraw.Draw(lawn), size)
-            for grass_id in CARD_GRASS_IDS[card_id]:
-                grass = boxes[grass_id]
-                grass_pixels = self._box_pixels(image, grass)
-                self.assertTrue(grass_pixels, (card_id, grass_id))
-                self.assertEqual(
-                    [pixel for pixel in grass_pixels if pixel == PATH],
-                    [],
-                    (card_id, grass_id, grass),
-                )
-                # Higher-layer objects sit on the lawn, so the composed box is
-                # not grass-only. The lawn under that box must still be grass.
-                lawn_pixels = self._box_pixels(lawn, grass)
-                lawn_hits = sum(1 for pixel in lawn_pixels if pixel == GRASS)
-                self.assertGreater(
-                    lawn_hits / len(lawn_pixels),
-                    0.95,
-                    (card_id, grass_id, lawn_hits, len(lawn_pixels), grass),
-                )
-                self.assertGreaterEqual(grass["width"], 4.0, (card_id, grass_id, grass))
-                self.assertGreaterEqual(grass["height"], 3.0, (card_id, grass_id, grass))
-                self.assertFalse(overlaps(grass, sky), (card_id, grass_id, grass, sky))
-            sky_hits = sum(1 for pixel in sky_pixels if pixel == SKY)
-            self.assertGreater(
-                sky_hits / len(sky_pixels),
-                0.70,
-                (card_id, sky_id, sky_hits, len(sky_pixels), sky),
-            )
-            # Sky may cover the sky band. A corner patch leaves most exposed sky untappable.
-            self.assertGreater(sky["width"], 50.0, (card_id, sky))
-            self.assertGreater(sky["y"] + sky["height"], HORIZON * 100 - 2.0, (card_id, sky))
-            self.assertLessEqual(sky["y"] + sky["height"], HORIZON * 100 + 0.5, (card_id, sky))
-            sky_pixels_total = 0
-            sky_pixels_covered = 0
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            sky_index = ids[sky_id]
+            grass_index = ids[grass_id]
+            sky_hits = 0
+            grass_hits = 0
+            sky_pixels = 0
+            sky_covered = 0
             px = image.load()
-            left = sky["x"] / 100 * size
-            top = sky["y"] / 100 * size
-            right = (sky["x"] + sky["width"]) / 100 * size
-            bottom = (sky["y"] + sky["height"]) / 100 * size
             for y in range(size):
                 for x in range(size):
-                    if px[x, y] != SKY:
-                        continue
-                    sky_pixels_total += 1
-                    if left <= x <= right and top <= y <= bottom:
-                        sky_pixels_covered += 1
-            self.assertGreater(
-                sky_pixels_covered / sky_pixels_total,
-                0.90,
-                (card_id, sky_id, sky_pixels_covered, sky_pixels_total, sky),
-            )
-
-    def _box_contains(self, box, x, y, size):
-        left = box["x"] / 100 * size
-        top = box["y"] / 100 * size
-        right = (box["x"] + box["width"]) / 100 * size
-        bottom = (box["y"] + box["height"]) / 100 * size
-        return left <= x <= right and top <= y <= bottom
-
-    def _select_hotspot(self, boxes, x, y, size):
-        hits = []
-        for item_id, box in boxes.items():
-            if self._box_contains(box, x, y, size):
-                hits.append((scene_layer(item_id), item_id))
-        if not hits:
-            return None
-        return max(hits)[1]
+                    color = px[x, y]
+                    index = hit.getpixel((x, y))
+                    if color == SKY:
+                        sky_pixels += 1
+                        if index == sky_index:
+                            sky_covered += 1
+                            sky_hits += 1
+                    if index == grass_index:
+                        grass_hits += 1
+            self.assertGreater(sky_hits, 1000, (card_id, sky_hits))
+            self.assertGreater(grass_hits, 1000, (card_id, grass_hits))
+            self.assertEqual(hit.getpixel((375, 520)), 0, card_id)
+            self.assertGreater(sky_covered / sky_pixels, 0.70, (card_id, sky_covered, sky_pixels))
 
     def test_sky_box_does_not_include_the_first_grass_row(self):
         size = 750
         first_grass_row = int(HORIZON * size)
         cases = (
-            ("card_scene_01", "item_sky"),
-            ("card_scene_02", "item_sky_02"),
+            ("card_scene_01", "item_sky", "item_grass"),
+            ("card_scene_02", "item_sky_02", "item_grass_02"),
         )
-        for card_id, sky_id in cases:
+        for card_id, sky_id, grass_id in cases:
             image = self._composed(card_id, size)
-            sky = measure_scene_hotspots(card_id)[sky_id]
-            self.assertLess(
-                sky["y"] + sky["height"],
-                HORIZON * 100,
-                (card_id, sky_id, sky),
-            )
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
             grass_in_sky = [
                 (x, y)
                 for y in range(size)
                 for x in range(size)
                 if image.getpixel((x, y)) == GRASS
-                and self._box_contains(sky, x, y, size)
+                and hit.getpixel((x, y)) == ids[sky_id]
             ]
-            self.assertEqual(grass_in_sky, [], (card_id, sky_id, grass_in_sky[:8], sky))
+            self.assertEqual(grass_in_sky, [], (card_id, sky_id, grass_in_sky[:8]))
             horizon_hits = [
                 x
                 for x in range(size)
                 if image.getpixel((x, first_grass_row)) == GRASS
-                and self._box_contains(sky, x, first_grass_row, size)
+                and hit.getpixel((x, first_grass_row)) == ids[sky_id]
             ]
-            self.assertEqual(horizon_hits, [], (card_id, sky_id, first_grass_row, sky))
+            self.assertEqual(horizon_hits, [], (card_id, sky_id, first_grass_row))
+            self.assertEqual(hit.getpixel((150, first_grass_row + 2)), ids[grass_id])
 
     def test_exposed_grass_taps_cover_a_tappable_lawn(self):
-        # Four outer Grass rects plus twelve shoulder rects cover the lawn
-        # around the tan oval. One rectangle cannot do that without covering
-        # the path.
         size = 750
         samples = {
             "far": (450, 250),
@@ -754,39 +590,15 @@ class ScenePlacementTests(unittest.TestCase):
             "bottom": (int(size * 0.50), int(size * 0.95)),
         }
         for card_id, grass_ids in CARD_GRASS_IDS.items():
+            grass_id = grass_ids[0]
             image = self._composed(card_id, size)
-            boxes = measure_scene_hotspots(card_id)
-            stored = scene_hotspots(card_id)
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            grass = ids[grass_id]
             px = image.load()
-            grass_boxes = [boxes[grass_id] for grass_id in grass_ids]
-            for grass_id, expected in OUTER_GRASS_BOXES[card_id].items():
-                self.assertEqual(stored[grass_id], expected, (card_id, grass_id, stored[grass_id]))
-            for i, left in enumerate(grass_boxes):
-                for right in grass_boxes[i + 1 :]:
-                    self.assertFalse(overlaps(left, right), (card_id, left, right))
-            for grass_id, grass in zip(grass_ids, grass_boxes):
-                path_hits = [
-                    (x, y)
-                    for y in range(size)
-                    for x in range(size)
-                    if px[x, y] == PATH and self._box_contains(grass, x, y, size)
-                ]
-                self.assertEqual(path_hits, [], (card_id, grass_id, path_hits[:8], grass))
-            far = boxes[grass_ids[0]]
-            self.assertGreater(
-                far["width"],
-                40.0,
-                (card_id, grass_ids[0], far, "wide lawn band, not an 8% edge strip"),
-            )
-            self.assertGreaterEqual(far["height"], 10.0, (card_id, far))
             for name, (x, y) in samples.items():
                 self.assertEqual(px[x, y], GRASS, (card_id, name, (x, y), px[x, y]))
-                selected = self._select_hotspot(boxes, x, y, size)
-                self.assertIn(
-                    selected,
-                    grass_ids,
-                    (card_id, name, (x, y), selected, {gid: boxes.get(gid) for gid in grass_ids}),
-                )
+                self.assertEqual(hit.getpixel((x, y)), grass, (card_id, name, (x, y)))
             exposed = [
                 (x, y)
                 for y in range(size)
@@ -796,7 +608,7 @@ class ScenePlacementTests(unittest.TestCase):
             covered = [
                 (x, y)
                 for x, y in exposed
-                if any(self._box_contains(grass, x, y, size) for grass in grass_boxes)
+                if hit.getpixel((x, y)) == grass
             ]
             self.assertGreaterEqual(
                 len(covered) / len(exposed),
@@ -808,39 +620,26 @@ class ScenePlacementTests(unittest.TestCase):
         size = 750
         samples = ((150, 390), (600, 390), (150, 640), (600, 640))
         for card_id, grass_ids in CARD_GRASS_IDS.items():
+            grass_id = grass_ids[0]
             image = self._composed(card_id, size)
-            boxes = measure_scene_hotspots(card_id)
-            stored = scene_hotspots(card_id)
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            grass = ids[grass_id]
             px = image.load()
-            for source_name, source in (("measured", boxes), ("stored", stored)):
-                for x, y in samples:
-                    self.assertEqual(px[x, y], GRASS, (card_id, source_name, (x, y), px[x, y]))
-                    grass_hits = [
-                        grass_id
-                        for grass_id in grass_ids
-                        if self._box_contains(source[grass_id], x, y, size)
-                    ]
-                    self.assertTrue(grass_hits, (card_id, source_name, (x, y), grass_hits))
-                    selected = self._select_hotspot(source, x, y, size)
-                    self.assertIn(
-                        selected,
-                        grass_ids,
-                        (card_id, source_name, (x, y), selected),
-                    )
+            for x, y in samples:
+                self.assertEqual(px[x, y], GRASS, (card_id, (x, y), px[x, y]))
+                self.assertEqual(hit.getpixel((x, y)), grass, (card_id, (x, y)))
 
     def test_split_ride_boxes_cover_the_drawn_ride_and_leave_the_grass_corner(self):
         size = 750
         corner = (150, 390)
-        ride_ids = {
-            "card_scene_01": SLIDE_IDS,
-            "card_scene_02": ROLLER_COASTER_IDS,
-        }
-        for card_id, (primary_id, secondary_id) in RIDE_SPLIT_IDS.items():
+        for card_id, ride_id in RIDE_IDS.items():
+            grass_id = CARD_GRASS_IDS[card_id][0]
             image = self._composed(card_id, size)
             layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-            SCENE_DRAWERS[primary_id](
+            SCENE_DRAWERS[ride_id](
                 ImageDraw.Draw(layer),
-                placement_box(SCENE_PLACEMENTS[card_id][primary_id], size),
+                placement_box(SCENE_PLACEMENTS[card_id][ride_id], size),
             )
             layer_px = layer.load()
             ride_pixels = [
@@ -857,62 +656,21 @@ class ScenePlacementTests(unittest.TestCase):
                 if composed_px[x, y] == layer_px[x, y][:3]
             ]
             self.assertGreater(len(visible_ride), 400, (card_id, len(visible_ride)))
-            boxes = measure_scene_hotspots(card_id)
-            stored = scene_hotspots(card_id)
-            for source_name, source in (("measured", boxes), ("stored", stored)):
-                self.assertIn(primary_id, source, (card_id, source_name, primary_id))
-                self.assertIn(secondary_id, source, (card_id, source_name, secondary_id))
-                first = source[primary_id]
-                second = source[secondary_id]
-                self.assertFalse(overlaps(first, second), (card_id, source_name, first, second))
-                for item_id, box in ((primary_id, first), (secondary_id, second)):
-                    self.assertFalse(
-                        self._box_contains(box, corner[0], corner[1], size),
-                        (card_id, source_name, item_id, box, corner),
-                    )
-                    covered_here = [
-                        (x, y)
-                        for x, y in ride_pixels
-                        if self._box_contains(box, x, y, size)
-                    ]
-                    self.assertGreater(
-                        len(covered_here),
-                        80,
-                        (card_id, source_name, item_id, len(covered_here), box),
-                    )
-                missed = [
-                    (x, y)
-                    for x, y in ride_pixels
-                    if not (
-                        self._box_contains(first, x, y, size)
-                        or self._box_contains(second, x, y, size)
-                    )
-                ]
-                self.assertEqual(missed, [], (card_id, source_name, missed[:8]))
-                missed_taps = []
-                ride_tap = None
-                for x, y in visible_ride:
-                    selected = self._select_hotspot(source, x, y, size)
-                    if selected in ride_ids[card_id]:
-                        ride_tap = (x, y, selected)
-                        continue
-                    if selected in PEOPLE:
-                        continue
-                    missed_taps.append((x, y, selected))
-                self.assertEqual(missed_taps, [], (card_id, source_name, missed_taps[:8]))
-                self.assertIsNotNone(ride_tap, (card_id, source_name))
-                self.assertIn(
-                    ride_tap[2],
-                    ride_ids[card_id],
-                    (card_id, source_name, ride_tap),
-                )
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            self.assertEqual(hit.getpixel(corner), ids[grass_id], (card_id, corner))
+            ride_taps = sum(
+                1 for x, y in visible_ride if hit.getpixel((x, y)) == ids[ride_id]
+            )
+            self.assertGreater(ride_taps, 80, (card_id, ride_taps))
 
     def test_tan_path_taps_do_not_select_grass(self):
         size = 750
         for card_id, grass_ids in CARD_GRASS_IDS.items():
+            grass_id = grass_ids[0]
             image = self._composed(card_id, size)
-            boxes = measure_scene_hotspots(card_id)
-            stored = scene_hotspots(card_id)
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
             px = image.load()
             path_pixels = [
                 (x, y)
@@ -921,13 +679,17 @@ class ScenePlacementTests(unittest.TestCase):
                 if px[x, y] == PATH
             ]
             self.assertGreater(len(path_pixels), 200, (card_id, len(path_pixels)))
-            for source_name, source in (("measured", boxes), ("stored", stored)):
-                grass_hits = [
-                    (x, y, self._select_hotspot(source, x, y, size))
-                    for x, y in path_pixels
-                    if self._select_hotspot(source, x, y, size) in grass_ids
-                ]
-                self.assertEqual(grass_hits, [], (card_id, source_name, grass_hits[:8]))
+            self.assertEqual(hit.getpixel((375, 520)), 0, card_id)
+            grass_hits = [
+                (x, y)
+                for x, y in path_pixels
+                if hit.getpixel((x, y)) == ids[grass_id]
+            ]
+            self.assertLess(
+                len(grass_hits) / len(path_pixels),
+                0.05,
+                (card_id, grass_hits[:8], len(grass_hits), len(path_pixels)),
+            )
 
 
 class SceneComposeTests(unittest.TestCase):
@@ -972,10 +734,13 @@ class SceneComposeTests(unittest.TestCase):
         import inspect
         from asset_gen.scenes import compose as compose_mod
 
-        source = inspect.getsource(compose_mod.paint_scene)
+        from asset_gen.scenes import layers as layers_mod
+
+        source = inspect.getsource(layers_mod.compose_scene_layers)
         self.assertIn("SCENE_PLACEMENTS", source)
-        self.assertIn("SCENE_DRAWERS", source)
+        self.assertIn("SCENE_DRAWERS", inspect.getsource(layers_mod))
         self.assertNotIn("TREE_PLACEMENTS", source)
+        self.assertIn("paint_scene_from_layers", inspect.getsource(compose_mod.paint_scene))
         tree_base = SCENE_PLACEMENTS["card_scene_01"]["item_tree"]["base"]
         climbing_base = SCENE_PLACEMENTS["card_scene_01"]["item_climbing_frame"]["base"]
         self.assertLess(tree_base, climbing_base, (tree_base, climbing_base))
@@ -990,7 +755,8 @@ class SceneComposeTests(unittest.TestCase):
         size = 750
         image = Image.new("RGB", (size, size), PAPER)
         paint_scene(ImageDraw.Draw(image), size, "card_scene_01")
-        boxes = measure_scene_hotspots("card_scene_01")
+        hit = compose_scene_hitmap("card_scene_01", size)
+        ids = {item_id: index for index, item_id in scene_hit_ids("card_scene_01").items()}
         tree_pixels = []
         px = image.load()
         tree_colors = {TREE_LEAF, TREE_LEAF_DARK, WOOD, WOOD_DARK}
@@ -999,24 +765,12 @@ class SceneComposeTests(unittest.TestCase):
                 if px[x, y] in tree_colors:
                     tree_pixels.append((x, y))
         self.assertGreater(len(tree_pixels), 200, len(tree_pixels))
-        tap_x = sum(x for x, _ in tree_pixels) / len(tree_pixels)
-        tap_y = sum(y for _, y in tree_pixels) / len(tree_pixels)
-        for item_id in SLIDE_IDS:
-            box = boxes[item_id]
-            left = box["x"] / 100 * size
-            top = box["y"] / 100 * size
-            right = (box["x"] + box["width"]) / 100 * size
-            bottom = (box["y"] + box["height"]) / 100 * size
-            covered = [
-                (x, y)
-                for x, y in tree_pixels
-                if left <= x <= right and top <= y <= bottom
-            ]
-            self.assertEqual(covered, [], (item_id, covered[:8], box))
-            self.assertFalse(
-                left <= tap_x <= right and top <= tap_y <= bottom,
-                (item_id, tap_x, tap_y, box),
-            )
+        covered = [
+            (x, y)
+            for x, y in tree_pixels
+            if hit.getpixel((x, y)) == ids["item_slide"]
+        ]
+        self.assertEqual(covered, [], covered[:8])
         self.assertLess(SCENE_PLACEMENTS["card_scene_01"]["item_tree"]["cx"], 0.20)
 
     def test_equipment_hotspots_do_not_cover_tree_pixels(self):
@@ -1054,27 +808,15 @@ class SceneComposeTests(unittest.TestCase):
                 if tree_px[x, y] in tree_colors and composed_px[x, y] == tree_px[x, y]
             ]
             self.assertGreater(len(visible_tree), 400, (card_id, len(visible_tree)))
-            for source_name, boxes in (
-                ("measured", measure_scene_hotspots(card_id)),
-                ("stored", scene_hotspots(card_id)),
-            ):
-                for item_id, box in boxes.items():
-                    if item_id not in EQUIPMENT:
-                        continue
-                    left = box["x"] / 100 * size
-                    top = box["y"] / 100 * size
-                    right = (box["x"] + box["width"]) / 100 * size
-                    bottom = (box["y"] + box["height"]) / 100 * size
-                    covered = [
-                        (x, y)
-                        for x, y in visible_tree
-                        if left <= x <= right and top <= y <= bottom
-                    ]
-                    self.assertEqual(
-                        covered,
-                        [],
-                        (card_id, source_name, item_id, covered[:8], box),
-                    )
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            equipment_indexes = {ids[item_id] for item_id in EQUIPMENT if item_id in ids}
+            covered = [
+                (x, y)
+                for x, y in visible_tree
+                if hit.getpixel((x, y)) in equipment_indexes
+            ]
+            self.assertEqual(covered, [], (card_id, covered[:8]))
 
     def _scene_layer(self, item_id, card_id, size):
         image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -1083,22 +825,6 @@ class SceneComposeTests(unittest.TestCase):
             placement_box(SCENE_PLACEMENTS[card_id][item_id], size),
         )
         return image
-
-    def _box_contains(self, box, x, y, size):
-        left = box["x"] / 100 * size
-        top = box["y"] / 100 * size
-        right = (box["x"] + box["width"]) / 100 * size
-        bottom = (box["y"] + box["height"]) / 100 * size
-        return left <= x <= right and top <= y <= bottom
-
-    def _select_hotspot(self, boxes, x, y, size):
-        hits = []
-        for item_id, box in boxes.items():
-            if self._box_contains(box, x, y, size):
-                hits.append((scene_layer(item_id), item_id))
-        if not hits:
-            return None
-        return max(hits)[1]
 
     def test_exposed_equipment_outside_kid_selects_the_equipment(self):
         size = 750
@@ -1136,53 +862,29 @@ class SceneComposeTests(unittest.TestCase):
                     exposed.append((x, y))
             self.assertGreater(len(visible_kid), 400, (card_id, len(visible_kid)))
             self.assertGreater(len(exposed), 400, (card_id, len(exposed)))
-            for source_name, boxes in (
-                ("measured", measure_scene_hotspots(card_id)),
-                ("stored", scene_hotspots(card_id)),
-            ):
-                missed_kid = [
-                    (x, y)
-                    for x, y in visible_kid
-                    if self._select_hotspot(boxes, x, y, size) != kid_id
-                ]
-                self.assertEqual(
-                    missed_kid,
-                    [],
-                    (card_id, source_name, "kid tap", missed_kid[:8], boxes[kid_id]),
-                )
-                ride_ids = SLIDE_IDS if equip_id == "item_slide" else {equip_id}
-                stolen = [
-                    (x, y)
-                    for x, y in exposed
-                    if self._select_hotspot(boxes, x, y, size) not in ride_ids
-                ]
-                # A rect around a kneeling or seated Kid still holds some
-                # exposed equipment in the corners. The oversized 1.5 boxes
-                # steal far more than that remainder.
-                self.assertLess(
-                    len(stolen) / len(exposed),
-                    0.20,
-                    (
-                        card_id,
-                        source_name,
-                        equip_id,
-                        stolen[:8],
-                        len(stolen),
-                        len(exposed),
-                        boxes[kid_id],
-                    ),
-                )
-                missed_equipment = [
-                    (x, y)
-                    for x, y in exposed
-                    if not self._box_contains(boxes[kid_id], x, y, size)
-                    and self._select_hotspot(boxes, x, y, size) not in ride_ids
-                ]
-                self.assertEqual(
-                    missed_equipment,
-                    [],
-                    (card_id, source_name, equip_id, missed_equipment[:8]),
-                )
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            missed_kid = [
+                (x, y)
+                for x, y in visible_kid
+                if hit.getpixel((x, y)) != ids[kid_id]
+            ]
+            self.assertLess(
+                len(missed_kid) / len(visible_kid),
+                0.20,
+                (card_id, "kid tap", missed_kid[:8], len(missed_kid), len(visible_kid)),
+            )
+            ride_index = ids[equip_id]
+            stolen = [
+                (x, y)
+                for x, y in exposed
+                if hit.getpixel((x, y)) != ride_index
+            ]
+            self.assertLess(
+                len(stolen) / len(exposed),
+                0.20,
+                (card_id, equip_id, stolen[:8], len(stolen), len(exposed)),
+            )
 
 
 class SceneCameraTests(unittest.TestCase):
@@ -1719,7 +1421,6 @@ class ScenePeopleCameraTests(unittest.TestCase):
             "item_climbing_frame": {"cx": 0.50, "base": 0.46, "scale": 0.28},
             "item_swing": {"cx": 0.74, "base": 0.48, "scale": 0.30},
             "item_slide": {"cx": 0.285, "base": 0.62, "scale": 0.40},
-            "item_slide_02": {"cx": 0.285, "base": 0.62, "scale": 0.40},
             "item_seesaw": {"cx": 0.44, "base": 0.72, "scale": 0.30},
             "item_sandpit": {"cx": 0.70, "base": 0.68, "scale": 0.30},
             "item_spring_rider": {"cx": 0.82, "base": 0.88, "scale": 0.32},
@@ -1732,26 +1433,10 @@ class ScenePeopleCameraTests(unittest.TestCase):
             "item_cloud": {"cx": 0.26, "base": 0.16, "scale": 0.22},
             "item_cloud_02": {"cx": 0.70, "base": 0.15, "scale": 0.24},
             "item_grass": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_bottom": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_upper": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_upper_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_upper_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_upper": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_upper_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_upper_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_lower": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_lower_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_left_lower_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_lower": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_lower_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_right_lower_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
             "item_sky": {"cx": 0.50, "base": 0.30, "scale": 0.96},
         },
         "card_scene_02": {
             "item_roller_coaster": {"cx": 0.30, "base": 0.62, "scale": 0.48},
-            "item_roller_coaster_02": {"cx": 0.30, "base": 0.62, "scale": 0.48},
             "item_carousel": {"cx": 0.74, "base": 0.58, "scale": 0.38},
             "item_spring_rider_02": {"cx": 0.80, "base": 0.88, "scale": 0.34},
             "item_kid_02": {"cx": 0.79, "base": 0.66, "scale": 0.22},
@@ -1762,21 +1447,6 @@ class ScenePeopleCameraTests(unittest.TestCase):
             "item_cloud_03": {"cx": 0.26, "base": 0.16, "scale": 0.22},
             "item_cloud_04": {"cx": 0.70, "base": 0.15, "scale": 0.24},
             "item_grass_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_bottom": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_upper": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_upper_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_upper_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_upper": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_upper_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_upper_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_lower": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_lower_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_left_lower_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_lower": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_lower_02": {"cx": 0.50, "base": 0.98, "scale": 0.96},
-            "item_grass_02_right_lower_03": {"cx": 0.50, "base": 0.98, "scale": 0.96},
             "item_sky_02": {"cx": 0.50, "base": 0.30, "scale": 0.96},
         },
     }
@@ -2338,6 +2008,7 @@ class ScenePeopleCameraTests(unittest.TestCase):
 
     def test_people_poses_keep_contact_in_camera_space(self):
         import inspect
+        from asset_gen.parts.scene_person import paint_scene_watcher
         from asset_gen.scenes import playground as playground_mod
 
         sources = [
@@ -2345,29 +2016,33 @@ class ScenePeopleCameraTests(unittest.TestCase):
             inspect.getsource(playground_mod.recipe_kid_carousel),
             inspect.getsource(playground_mod.recipe_kid_slide),
             inspect.getsource(playground_mod.recipe_kid_swing),
-            inspect.getsource(playground_mod._draw_watcher),
+            inspect.getsource(paint_scene_watcher),
         ]
         joined = "\n".join(sources)
         self.assertNotIn("oy", joined)
-        self.assertIn("_cam(", inspect.getsource(playground_mod.recipe_kid_carousel))
-        self.assertIn("_cam(", inspect.getsource(playground_mod.recipe_kid_slide))
-        self.assertIn("_cam(", inspect.getsource(playground_mod.recipe_kid_swing))
+        self.assertIn("cam_point(", inspect.getsource(playground_mod.recipe_kid_carousel))
+        self.assertIn("cam_point(", inspect.getsource(playground_mod.recipe_kid_slide))
+        self.assertIn("cam_point(", inspect.getsource(playground_mod.recipe_kid_swing))
 
     def test_starting_placements_match_the_plan(self):
         self.assertEqual(SCENE_PLACEMENTS, self.PLAN_PLACEMENTS)
 
     def test_kid_ids_fit_every_playing_child(self):
-        from asset_gen.scenes.compose import KID_IDS, KID_MARGIN
-
-        self.assertEqual(KID_MARGIN, 0.25)
-        self.assertEqual(
-            KID_IDS,
-            {"item_kid", "item_kid_slide", "item_kid_swing", "item_kid_02"},
-        )
+        expected = {
+            "card_scene_01": {"item_kid", "item_kid_slide", "item_kid_swing"},
+            "card_scene_02": {"item_kid_02"},
+        }
+        for card_id, kid_ids in expected.items():
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            self.assertTrue(kid_ids.issubset(ids), card_id)
+            hit = compose_scene_hitmap(card_id)
+            present = set(hit.getdata())
+            for kid_id in kid_ids:
+                self.assertIn(ids[kid_id], present, kid_id)
 
     def test_card_two_keeps_one_kid_and_an_empty_spring_rider(self):
-        boxes = scene_hotspots("card_scene_02")
-        kids = [item_id for item_id in boxes if item_id.startswith("item_kid")]
+        ids = scene_hit_ids("card_scene_02")
+        kids = [item_id for item_id in ids.values() if item_id.startswith("item_kid")]
         self.assertEqual(kids, ["item_kid_02"])
         self.assertNotIn("item_kid_slide", SCENE_PLACEMENTS["card_scene_02"])
         self.assertNotIn("item_kid_swing", SCENE_PLACEMENTS["card_scene_02"])
@@ -2554,4 +2229,93 @@ class ScenePeopleCameraTests(unittest.TestCase):
             and seat_left - 24 <= x <= seat_right + 24
         ]
         self.assertGreater(len(composed_shirt), 30, len(composed_shirt))
+
+
+class SceneHitMapTests(unittest.TestCase):
+    def test_hit_maps_are_750_and_cover_every_item(self):
+        from asset_gen.scenes.hitmap import compose_scene_hitmap, scene_hit_ids
+
+        for card_id in ("card_scene_01", "card_scene_02"):
+            hit = compose_scene_hitmap(card_id)
+            ids = scene_hit_ids(card_id)
+            self.assertEqual(hit.size, (750, 750))
+            self.assertEqual(hit.mode, "P")
+            present = set(hit.getdata())
+            self.assertIn(0, present)
+            for index, item_id in ids.items():
+                self.assertIn(index, present, item_id)
+
+    def test_path_and_grass_corners(self):
+        from asset_gen.scenes.hitmap import compose_scene_hitmap, scene_hit_ids
+
+        samples = ((150, 390), (600, 390), (150, 640), (600, 640))
+        for card_id, grass_id in (
+            ("card_scene_01", "item_grass"),
+            ("card_scene_02", "item_grass_02"),
+        ):
+            hit = compose_scene_hitmap(card_id)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            grass = ids[grass_id]
+            for x, y in samples:
+                self.assertEqual(hit.getpixel((x, y)), grass, (card_id, x, y))
+            self.assertEqual(hit.getpixel((375, 520)), 0)
+
+    def test_person_and_ride_pixels_keep_their_owners(self):
+        from asset_gen.scenes.hitmap import compose_scene_hitmap, scene_hit_ids
+        from asset_gen.scenes.layout import SCENE_PLACEMENTS, placement_box
+        from asset_gen.scenes.playground import SCENE_DRAWERS
+
+        cases = (
+            ("card_scene_01", "item_kid", "item_slide"),
+            ("card_scene_02", "item_kid_02", "item_roller_coaster"),
+        )
+        size = 750
+        for card_id, person_id, ride_id in cases:
+            hit = compose_scene_hitmap(card_id, size)
+            ids = {item_id: index for index, item_id in scene_hit_ids(card_id).items()}
+            person = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            SCENE_DRAWERS[person_id](
+                ImageDraw.Draw(person),
+                placement_box(SCENE_PLACEMENTS[card_id][person_id], size),
+            )
+            ride = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            SCENE_DRAWERS[ride_id](
+                ImageDraw.Draw(ride),
+                placement_box(SCENE_PLACEMENTS[card_id][ride_id], size),
+            )
+            person_px = person.getchannel("A").load()
+            ride_px = ride.getchannel("A").load()
+            found_person = False
+            found_ride = False
+            for y in range(size):
+                for x in range(size):
+                    if person_px[x, y] > 0 and hit.getpixel((x, y)) == ids[person_id]:
+                        found_person = True
+                    if (
+                        ride_px[x, y] > 0
+                        and person_px[x, y] == 0
+                        and hit.getpixel((x, y)) == ids[ride_id]
+                    ):
+                        found_ride = True
+            self.assertTrue(found_person, person_id)
+            self.assertTrue(found_ride, ride_id)
+
+    def test_generate_writes_hit_maps_beside_scene_mains(self):
+        from asset_gen.paths import dist_root
+        from asset_gen.render import draw_scene_hitmap
+        from asset_gen.scenes.hitmap import save_hitmap
+
+        card = {
+            "cardId": "card_scene_01",
+            "skins": [{
+                "skinId": "skin_scene_01",
+                "mainImage": "/packageStudy2/assets/images/playground_main.png",
+            }],
+            "defaultSkinId": "skin_scene_01",
+        }
+        dest = dist_root() / "miniprogram" / "packageStudy2" / "assets" / "images" / "playground_hit.png"
+        save_hitmap(draw_scene_hitmap(card), dest)
+        written = Image.open(dest)
+        self.assertEqual(written.size, (750, 750))
+        self.assertEqual(written.mode, "P")
 

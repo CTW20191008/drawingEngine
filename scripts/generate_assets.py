@@ -11,9 +11,10 @@ from asset_gen.audio import synthesize
 from asset_gen.cards_loader import load_cards
 from asset_gen.colors import PANELS
 from asset_gen.draw_icons import DRAWERS
-from asset_gen.paths import cards_path, dist_root, learnenglish_root
+from asset_gen.paths import cards_path, dist_root, learnenglish_root, miniprogram_out
 from asset_gen.render import active_skin, draw_cover, draw_main, draw_scene_cover, draw_scene_main, save_png
-from asset_gen.scenes import SCENE_DRAWERS, is_scene_card, scene_hotspots
+from asset_gen.scenes.hitmap import draw_scene_hitmap, save_hitmap, scene_hit_ids
+from asset_gen.scenes import SCENE_DRAWERS, is_scene_card
 
 
 def is_special_card(card):
@@ -30,10 +31,9 @@ def missing_item_ids(card):
 
 
 def missing_scene_ids(card):
-    boxes = scene_hotspots(card["cardId"])
     missing = []
     for item in card["items"]:
-        if item["id"] not in SCENE_DRAWERS or item["id"] not in boxes:
+        if item["id"] not in SCENE_DRAWERS:
             missing.append(item["id"])
     return missing
 
@@ -71,8 +71,14 @@ def main():
             skin = active_skin(card)
             main_path = save_png(draw_scene_main(card), skin["mainImage"])
             cover_path = save_png(draw_scene_cover(card), skin["coverImage"])
+            hit_url = skin["mainImage"].replace("_main.png", "_hit.png")
+            hit_path = save_hitmap(
+                draw_scene_hitmap(card),
+                miniprogram_out() / hit_url.lstrip("/"),
+            )
             print(f"{main_path.name} {main_path.stat().st_size} bytes")
             print(f"{cover_path.name} {cover_path.stat().st_size} bytes")
+            print(f"{hit_path.name} {hit_path.stat().st_size} bytes")
             if images_only:
                 continue
             seen = set()

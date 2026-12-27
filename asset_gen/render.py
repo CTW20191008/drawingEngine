@@ -5,6 +5,7 @@ from .draw_common import box_px, mix, rounded_panel, sticker_circle
 from .draw_icons import DRAWERS
 from .paths import miniprogram_out
 from .scenes import paint_scene
+from .scenes.hitmap import draw_scene_hitmap, save_hitmap
 
 
 def draw_frame(draw, size):

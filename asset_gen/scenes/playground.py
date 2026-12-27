@@ -2,8 +2,10 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from ..geom.cell import Cell
 from ..primitives import blob, poly
-from ..primitives.capsule import capsule_between as _capsule_between
-from .camera import CAMERA, project_ground
+from .backdrop import paint_park_backdrop
+from .camera import cam_point, project_ground
+from .shadow import CONTACT_SHADOW, scene_contact_shadow
+from .stroke import scene_capsule_between
 
 INK = (28, 22, 18)
 SKY = (126, 196, 232)
@@ -28,8 +30,6 @@ TREE_LEAF = (56, 140, 72)
 TREE_LEAF_DARK = (40, 112, 58)
 HORIZON = 0.30
 PATH = (214, 168, 122)
-# Darker than grass and path so the oval reads as contact, not a floating sticker.
-CONTACT_SHADOW = (78, 108, 62)
 TREE_PLACEMENTS = (
     (0.08, 0.42, 1.10),
     (0.92, 0.40, 1.05),
@@ -38,17 +38,7 @@ TREE_PLACEMENTS = (
 
 def capsule_between(draw, cell, p0, p1, thickness, fill, outline=True):
     """Scene capsules use outward caps so diagonal limbs do not pinch."""
-    _capsule_between(draw, cell, p0, p1, thickness, fill, outline=outline, outward=True)
-
-
-def scene_contact_shadow(draw, cell, footprint_width, feet_y, feet_x=0.0, tight=False):
-    """Oval centered on the recipe feet so objects sit on grass or path."""
-    cx, cy = cell.map_point(feet_x, feet_y)
-    width_frac = 0.46 if tight else cell.tokens.SHADOW_WIDTH_FRAC
-    height_frac = 0.040 if tight else cell.tokens.SHADOW_HEIGHT_FRAC
-    rw = cell.map_radius(footprint_width) * width_frac
-    rh = cell.h * height_frac
-    draw.ellipse((cx - rw, cy - rh / 2, cx + rw, cy + rh / 2), fill=CONTACT_SHADOW)
+    scene_capsule_between(draw, cell, p0, p1, thickness, fill, outline=outline)
 
 
 def _inner_frame(size):
@@ -57,11 +47,14 @@ def _inner_frame(size):
 
 
 def paint_playground_backdrop(draw, size):
-    inner = _inner_frame(size)
-    horizon = size * HORIZON
-    draw.rectangle([inner, inner, size - inner, horizon], fill=SKY)
-    draw.rectangle([inner, horizon, size - inner, size - inner], fill=GRASS)
-    draw.ellipse([size * 0.12, size * 0.46, size * 0.88, size * 0.92], fill=PATH)
+    paint_park_backdrop(
+        draw,
+        size,
+        SKY,
+        GRASS,
+        path=(PATH, [size * 0.12, size * 0.46, size * 0.88, size * 0.92]),
+        horizon=HORIZON,
+    )
 
 
 def paint_playground_trees(draw, size):
@@ -199,117 +192,16 @@ def _paint_tree(draw, size, cx, cy, scale, inner):
     image.paste(Image.new("RGB", image.size, INK), mask=ImageChops.subtract(outline, mask))
 
 
-def _destination_image(draw):
-    image = getattr(draw, "_image", None)
-    if image is None:
-        raise RuntimeError("scene sticker needs the destination image")
-    return image
-
-
-def _sticker_layer(image, color):
-    if image.mode == "RGBA":
-        rgb = color[:3]
-        return Image.new("RGBA", image.size, rgb + (255,))
-    return Image.new("RGB", image.size, color[:3])
-
-
-def _paste_mask(image, color, mask):
-    image.paste(_sticker_layer(image, color), mask=mask)
-
-
-def _union_mask(size, ellipses):
-    mask = Image.new("L", size, 0)
-    mask_draw = ImageDraw.Draw(mask)
-    for box in ellipses:
-        mask_draw.ellipse(box, fill=255)
-    return mask
-
-
-def _cam_ellipse(cell, x, z, h, rx, ry):
-    cx, cy = cell.map_point(*_cam(x, z, h))
-    return [cx - cell.map_radius(rx), cy - cell.map_radius(ry), cx + cell.map_radius(rx), cy + cell.map_radius(ry)]
-
-
 def recipe_scene_tree(draw, box):
-    """Park tree from the shared elevated 3/4 camera: trunk, side, leafy crown."""
-    cell = Cell.from_box(box)
-    image = _destination_image(draw)
-    stroke = max(2, int(min(cell.w, cell.h) * 0.018))
+    from ..parts.scene_tree import paint_scene_tree
 
-    feet = _cam(0.00, 0.58, 0.00)
-    scene_contact_shadow(draw, cell, footprint_width=0.78, feet_y=feet[1], feet_x=feet[0])
-
-    def p(x, z, h):
-        return cell.map_point(*_cam(x, z, h))
-
-    def paint_trunk():
-        trunk_front = [
-            p(-0.12, 0.50, 0.46),
-            p(0.08, 0.50, 0.46),
-            p(0.12, 0.62, 0.00),
-            p(-0.15, 0.62, 0.00),
-        ]
-        # Visible 3/4 side: extrude the front-right edge toward the camera-right.
-        side_dx = max(4.0, cell.w * 0.035)
-        side_dy = -max(2.0, cell.h * 0.012)
-        trunk_side = [
-            trunk_front[1],
-            (trunk_front[1][0] + side_dx, trunk_front[1][1] + side_dy),
-            (trunk_front[2][0] + side_dx, trunk_front[2][1] + side_dy),
-            trunk_front[2],
-        ]
-        draw.polygon(trunk_side, fill=WOOD_DARK, outline=INK)
-        draw.polygon(trunk_front, fill=WOOD, outline=INK)
-        return trunk_front + trunk_side
-
-    paint_trunk()
-
-    # Overlapping leaf masses, wider than the trunk, with a lit top over a darker wall.
-    masses = (
-        _cam_ellipse(cell, -0.34, 0.44, 0.54, 0.26, 0.17),
-        _cam_ellipse(cell, 0.36, 0.50, 0.56, 0.28, 0.18),
-        _cam_ellipse(cell, -0.06, 0.38, 0.74, 0.30, 0.18),
-        _cam_ellipse(cell, 0.10, 0.46, 0.70, 0.28, 0.16),
-        _cam_ellipse(cell, -0.18, 0.62, 0.46, 0.28, 0.15),
-        _cam_ellipse(cell, 0.20, 0.64, 0.48, 0.26, 0.15),
-        _cam_ellipse(cell, 0.02, 0.54, 0.58, 0.32, 0.16),
-    )
-    mask = _union_mask(image.size, masses)
-    outline = mask.filter(ImageFilter.MaxFilter(stroke * 2 + 1))
-    _paste_mask(image, INK, outline)
-
-    fill = _sticker_layer(image, TREE_LEAF_DARK)
-    fill_draw = ImageDraw.Draw(fill)
-    fill_draw.ellipse(_cam_ellipse(cell, -0.08, 0.42, 0.76, 0.28, 0.16), fill=TREE_LEAF)
-    fill_draw.ellipse(_cam_ellipse(cell, 0.12, 0.44, 0.72, 0.24, 0.14), fill=TREE_LEAF)
-    fill_draw.ellipse(_cam_ellipse(cell, 0.22, 0.64, 0.48, 0.22, 0.12), fill=TREE_LEAF_DARK)
-    fill_draw.ellipse(_cam_ellipse(cell, -0.16, 0.64, 0.46, 0.20, 0.11), fill=TREE_LEAF_DARK)
-    image.paste(fill, mask=mask)
-
-    # Crown overlaps the trunk; redraw wood after the leaf lip so the side stays visible.
-    trunk_pts = paint_trunk()
-    lip = Image.new("L", image.size, 0)
-    trunk_top = min(pt[1] for pt in trunk_pts)
-    ImageDraw.Draw(lip).rectangle([0, 0, image.size[0], trunk_top + cell.map_radius(0.12)], fill=255)
-    image.paste(fill, mask=ImageChops.multiply(mask, lip))
-    _paste_mask(image, INK, ImageChops.subtract(outline, mask))
-    paint_trunk()
+    paint_scene_tree(draw, box)
 
 
 def recipe_scene_cloud(draw, box):
-    """Two or three overlapping white blobs with one sticker outline."""
-    cell = Cell.from_box(box)
-    image = _destination_image(draw)
-    stroke = max(2, int(min(cell.w, cell.h) * 0.018))
-    blobs = (
-        _cam_ellipse(cell, -0.22, 0.48, 0.10, 0.28, 0.16),
-        _cam_ellipse(cell, 0.24, 0.52, 0.08, 0.30, 0.15),
-        _cam_ellipse(cell, 0.02, 0.46, 0.20, 0.26, 0.16),
-    )
-    mask = _union_mask(image.size, blobs)
-    outline = mask.filter(ImageFilter.MaxFilter(stroke * 2 + 1))
-    _paste_mask(image, INK, outline)
-    _paste_mask(image, WHITE, mask)
+    from ..parts.scene_cloud import paint_scene_cloud
+
+    paint_scene_cloud(draw, box)
 
 
 def recipe_scene_grass(draw, box):
@@ -320,20 +212,6 @@ def recipe_scene_grass(draw, box):
 def recipe_scene_sky(draw, box):
     """Sky stays in the backdrop; the drawer exists so generation can find the id."""
     return
-
-
-def recipe_scene_ride_tap(draw, box):
-    """Second tap id for a ride that is already drawn once."""
-    return
-
-
-def _cam(x, z, h=0.0):
-    """Local elevated 3/4 camera. x left-right, z far-to-near, h up from the ground."""
-    if CAMERA != "elevated_three_quarter":
-        raise RuntimeError(CAMERA)
-    sx = x + (z - 0.50) * 0.82
-    sy = 0.60 + (z - 0.50) * 0.46 - h * 1.02
-    return (sx, sy)
 
 
 def _quad(draw, cell, points, fill, outline=True):
@@ -351,22 +229,22 @@ def recipe_slide(draw, box):
 
     # Far posts and rungs form the back of the ladder bay.
     for x in (left_x, right_x):
-        capsule_between(draw, cell, _cam(x, far_z, 0.0), _cam(x, far_z, deck_h), 0.044, METAL)
+        capsule_between(draw, cell, cam_point(x, far_z, 0.0), cam_point(x, far_z, deck_h), 0.044, METAL)
     for h in (0.16, 0.30, 0.44):
-        capsule_between(draw, cell, _cam(left_x, far_z, h), _cam(right_x, far_z, h), 0.028, YELLOW)
+        capsule_between(draw, cell, cam_point(left_x, far_z, h), cam_point(right_x, far_z, h), 0.028, YELLOW)
     for x in (left_x, right_x):
-        capsule_between(draw, cell, _cam(x, far_z, 0.50), _cam(x, near_z, 0.50), 0.030, METAL)
-        capsule_between(draw, cell, _cam(x, far_z, 0.08), _cam(x, near_z, 0.08), 0.026, METAL)
+        capsule_between(draw, cell, cam_point(x, far_z, 0.50), cam_point(x, near_z, 0.50), 0.030, METAL)
+        capsule_between(draw, cell, cam_point(x, far_z, 0.08), cam_point(x, near_z, 0.08), 0.026, METAL)
 
     # Platform faces share one plane each: top, near, then right.
     _quad(
         draw,
         cell,
         [
-            _cam(left_x, far_z, deck_h),
-            _cam(right_x, far_z, deck_h),
-            _cam(right_x, near_z, deck_h),
-            _cam(left_x, near_z, deck_h),
+            cam_point(left_x, far_z, deck_h),
+            cam_point(right_x, far_z, deck_h),
+            cam_point(right_x, near_z, deck_h),
+            cam_point(left_x, near_z, deck_h),
         ],
         YELLOW,
     )
@@ -374,10 +252,10 @@ def recipe_slide(draw, box):
         draw,
         cell,
         [
-            _cam(left_x, near_z, deck_h),
-            _cam(right_x, near_z, deck_h),
-            _cam(right_x, near_z, deck_bot),
-            _cam(left_x, near_z, deck_bot),
+            cam_point(left_x, near_z, deck_h),
+            cam_point(right_x, near_z, deck_h),
+            cam_point(right_x, near_z, deck_bot),
+            cam_point(left_x, near_z, deck_bot),
         ],
         WOOD,
     )
@@ -385,46 +263,46 @@ def recipe_slide(draw, box):
         draw,
         cell,
         [
-            _cam(right_x, far_z, deck_h),
-            _cam(right_x, near_z, deck_h),
-            _cam(right_x, near_z, deck_bot),
-            _cam(right_x, far_z, deck_bot),
+            cam_point(right_x, far_z, deck_h),
+            cam_point(right_x, near_z, deck_h),
+            cam_point(right_x, near_z, deck_bot),
+            cam_point(right_x, far_z, deck_bot),
         ],
         WOOD_DARK,
     )
 
     # Near ladder posts close the bay in front of the platform.
     for x in (left_x, right_x):
-        capsule_between(draw, cell, _cam(x, near_z, 0.0), _cam(x, near_z, deck_h), 0.048, METAL)
+        capsule_between(draw, cell, cam_point(x, near_z, 0.0), cam_point(x, near_z, deck_h), 0.048, METAL)
     for h in (0.16, 0.30, 0.44):
-        capsule_between(draw, cell, _cam(left_x, near_z, h), _cam(right_x, near_z, h), 0.032, YELLOW)
-    capsule_between(draw, cell, _cam(left_x, near_z, deck_h), _cam(left_x, near_z, 0.80), 0.032, METAL)
-    capsule_between(draw, cell, _cam(right_x, near_z, deck_h), _cam(right_x, near_z, 0.80), 0.032, METAL)
-    capsule_between(draw, cell, _cam(left_x, near_z, 0.80), _cam(right_x, near_z, 0.80), 0.032, METAL)
+        capsule_between(draw, cell, cam_point(left_x, near_z, h), cam_point(right_x, near_z, h), 0.032, YELLOW)
+    capsule_between(draw, cell, cam_point(left_x, near_z, deck_h), cam_point(left_x, near_z, 0.80), 0.032, METAL)
+    capsule_between(draw, cell, cam_point(right_x, near_z, deck_h), cam_point(right_x, near_z, 0.80), 0.032, METAL)
+    capsule_between(draw, cell, cam_point(left_x, near_z, 0.80), cam_point(right_x, near_z, 0.80), 0.032, METAL)
 
     # Chute comes toward the camera: width across x, downhill along z.
-    chute_top_left = _cam(-0.36, 0.46, 0.52)
-    chute_top_right = _cam(0.06, 0.46, 0.52)
-    chute_bot_left = _cam(-0.28, 0.98, 0.10)
-    chute_bot_right = _cam(0.14, 0.98, 0.10)
-    capsule_between(draw, cell, _cam(-0.07, 0.80, 0.10), _cam(-0.07, 0.80, 0.00), 0.040, METAL)
+    chute_top_left = cam_point(-0.36, 0.46, 0.52)
+    chute_top_right = cam_point(0.06, 0.46, 0.52)
+    chute_bot_left = cam_point(-0.28, 0.98, 0.10)
+    chute_bot_right = cam_point(0.14, 0.98, 0.10)
+    capsule_between(draw, cell, cam_point(-0.07, 0.80, 0.10), cam_point(-0.07, 0.80, 0.00), 0.040, METAL)
     _quad(
         draw,
         cell,
-        [chute_top_left, chute_bot_left, _cam(-0.28, 0.98, 0.00), _cam(-0.36, 0.46, 0.40)],
+        [chute_top_left, chute_bot_left, cam_point(-0.28, 0.98, 0.00), cam_point(-0.36, 0.46, 0.40)],
         RED_DARK,
     )
     _quad(
         draw,
         cell,
-        [chute_top_right, chute_bot_right, _cam(0.14, 0.98, 0.00), _cam(0.06, 0.46, 0.40)],
+        [chute_top_right, chute_bot_right, cam_point(0.14, 0.98, 0.00), cam_point(0.06, 0.46, 0.40)],
         RED_DARK,
     )
     _quad(draw, cell, [chute_top_left, chute_top_right, chute_bot_right, chute_bot_left], RED)
     _quad(
         draw,
         cell,
-        [chute_bot_left, chute_bot_right, _cam(0.14, 0.98, 0.00), _cam(-0.28, 0.98, 0.00)],
+        [chute_bot_left, chute_bot_right, cam_point(0.14, 0.98, 0.00), cam_point(-0.28, 0.98, 0.00)],
         RED_DARK,
     )
     capsule_between(draw, cell, chute_top_left, chute_bot_left, 0.022, YELLOW)
@@ -435,14 +313,14 @@ def recipe_swing(draw, box):
     cell = Cell.from_box(box)
     scene_contact_shadow(draw, cell, footprint_width=0.96, feet_y=0.74)
 
-    far_left = _cam(-0.28, 0.16, 0.0)
-    far_right = _cam(0.28, 0.16, 0.0)
-    near_left = _cam(-0.92, 0.90, 0.0)
-    near_right = _cam(0.88, 0.90, 0.0)
-    far_top_l = _cam(-0.14, 0.16, 0.94)
-    far_top_r = _cam(0.14, 0.16, 0.94)
-    near_top_l = _cam(-0.16, 0.88, 0.94)
-    near_top_r = _cam(0.16, 0.88, 0.94)
+    far_left = cam_point(-0.28, 0.16, 0.0)
+    far_right = cam_point(0.28, 0.16, 0.0)
+    near_left = cam_point(-0.92, 0.90, 0.0)
+    near_right = cam_point(0.88, 0.90, 0.0)
+    far_top_l = cam_point(-0.14, 0.16, 0.94)
+    far_top_r = cam_point(0.14, 0.16, 0.94)
+    near_top_l = cam_point(-0.16, 0.88, 0.94)
+    near_top_r = cam_point(0.16, 0.88, 0.94)
 
     capsule_between(draw, cell, far_left, far_top_l, 0.046, METAL)
     capsule_between(draw, cell, far_right, far_top_r, 0.046, METAL)
@@ -453,20 +331,20 @@ def recipe_swing(draw, box):
     capsule_between(draw, cell, near_right, near_top_r, 0.056, METAL)
     capsule_between(draw, cell, near_top_l, near_top_r, 0.046, METAL)
 
-    chain_l_top = _cam(-0.10, 0.54, 0.92)
-    chain_r_top = _cam(0.10, 0.54, 0.92)
-    chain_l_bot = _cam(-0.14, 0.54, 0.34)
-    chain_r_bot = _cam(0.14, 0.54, 0.34)
+    chain_l_top = cam_point(-0.10, 0.54, 0.92)
+    chain_r_top = cam_point(0.10, 0.54, 0.92)
+    chain_l_bot = cam_point(-0.14, 0.54, 0.34)
+    chain_r_bot = cam_point(0.14, 0.54, 0.34)
     capsule_between(draw, cell, chain_l_top, chain_l_bot, 0.052, INK)
     capsule_between(draw, cell, chain_r_top, chain_r_bot, 0.052, INK)
     _quad(
         draw,
         cell,
         [
-            _cam(-0.27, 0.42, 0.34),
-            _cam(0.27, 0.42, 0.34),
-            _cam(0.27, 0.66, 0.34),
-            _cam(-0.27, 0.66, 0.34),
+            cam_point(-0.27, 0.42, 0.34),
+            cam_point(0.27, 0.42, 0.34),
+            cam_point(0.27, 0.66, 0.34),
+            cam_point(-0.27, 0.66, 0.34),
         ],
         WOOD,
     )
@@ -474,10 +352,10 @@ def recipe_swing(draw, box):
         draw,
         cell,
         [
-            _cam(-0.27, 0.66, 0.34),
-            _cam(0.27, 0.66, 0.34),
-            _cam(0.27, 0.66, 0.26),
-            _cam(-0.27, 0.66, 0.26),
+            cam_point(-0.27, 0.66, 0.34),
+            cam_point(0.27, 0.66, 0.34),
+            cam_point(0.27, 0.66, 0.26),
+            cam_point(-0.27, 0.66, 0.26),
         ],
         WOOD_DARK,
     )
@@ -496,17 +374,17 @@ def recipe_seesaw(draw, box):
     _quad(
         draw,
         cell,
-        [_cam(-0.10, 0.40, 0.0), _cam(0.10, 0.40, 0.0), _cam(0.08, 0.62, 0.0), _cam(-0.08, 0.62, 0.0)],
+        [cam_point(-0.10, 0.40, 0.0), cam_point(0.10, 0.40, 0.0), cam_point(0.08, 0.62, 0.0), cam_point(-0.08, 0.62, 0.0)],
         WOOD_DARK,
     )
     _quad(
         draw,
         cell,
         [
-            _cam(-0.08, 0.46, 0.0),
-            _cam(0.08, 0.46, 0.0),
-            _cam(0.05, 0.54, board_h(0.0) - 0.04),
-            _cam(-0.05, 0.54, board_h(0.0) - 0.04),
+            cam_point(-0.08, 0.46, 0.0),
+            cam_point(0.08, 0.46, 0.0),
+            cam_point(0.05, 0.54, board_h(0.0) - 0.04),
+            cam_point(-0.05, 0.54, board_h(0.0) - 0.04),
         ],
         WOOD,
     )
@@ -515,10 +393,10 @@ def recipe_seesaw(draw, box):
         draw,
         cell,
         [
-            _cam(-0.86, z_far, board_h(-0.86)),
-            _cam(0.86, z_far, board_h(0.86)),
-            _cam(0.86, z_near, board_h(0.86)),
-            _cam(-0.86, z_near, board_h(-0.86)),
+            cam_point(-0.86, z_far, board_h(-0.86)),
+            cam_point(0.86, z_far, board_h(0.86)),
+            cam_point(0.86, z_near, board_h(0.86)),
+            cam_point(-0.86, z_near, board_h(-0.86)),
         ],
         YELLOW,
     )
@@ -526,10 +404,10 @@ def recipe_seesaw(draw, box):
         draw,
         cell,
         [
-            _cam(-0.86, z_near, board_h(-0.86)),
-            _cam(0.86, z_near, board_h(0.86)),
-            _cam(0.86, z_near, board_h(0.86) - 0.055),
-            _cam(-0.86, z_near, board_h(-0.86) - 0.055),
+            cam_point(-0.86, z_near, board_h(-0.86)),
+            cam_point(0.86, z_near, board_h(0.86)),
+            cam_point(0.86, z_near, board_h(0.86) - 0.055),
+            cam_point(-0.86, z_near, board_h(-0.86) - 0.055),
         ],
         WOOD,
     )
@@ -540,10 +418,10 @@ def recipe_seesaw(draw, box):
             draw,
             cell,
             [
-                _cam(x - 0.12, 0.42, h + 0.02),
-                _cam(x + 0.12, 0.42, h + 0.02),
-                _cam(x + 0.12, 0.58, h + 0.02),
-                _cam(x - 0.12, 0.58, h + 0.02),
+                cam_point(x - 0.12, 0.42, h + 0.02),
+                cam_point(x + 0.12, 0.42, h + 0.02),
+                cam_point(x + 0.12, 0.58, h + 0.02),
+                cam_point(x - 0.12, 0.58, h + 0.02),
             ],
             fill,
             outline=False,
@@ -552,10 +430,10 @@ def recipe_seesaw(draw, box):
             draw,
             cell,
             [
-                _cam(x - 0.10, 0.42, h + 0.02),
-                _cam(x + 0.10, 0.42, h + 0.02),
-                _cam(x + 0.10, 0.42, h + 0.055),
-                _cam(x - 0.10, 0.42, h + 0.055),
+                cam_point(x - 0.10, 0.42, h + 0.02),
+                cam_point(x + 0.10, 0.42, h + 0.02),
+                cam_point(x + 0.10, 0.42, h + 0.055),
+                cam_point(x - 0.10, 0.42, h + 0.055),
             ],
             fill,
             outline=False,
@@ -572,18 +450,18 @@ def recipe_climbing_frame(draw, box):
 
     # Side bay recedes first so the front face stays readable.
     for z in side_zs:
-        capsule_between(draw, cell, _cam(0.10, z, 0.0), _cam(0.10, z, height), 0.044, METAL)
+        capsule_between(draw, cell, cam_point(0.10, z, 0.0), cam_point(0.10, z, height), 0.044, METAL)
     for h in (0.20, 0.42, 0.64, 0.84):
-        capsule_between(draw, cell, _cam(0.10, 0.12, h), _cam(0.10, 0.78, h), 0.038, RED)
-        capsule_between(draw, cell, _cam(-0.64, 0.12, h), _cam(0.10, 0.12, h), 0.036, RED)
+        capsule_between(draw, cell, cam_point(0.10, 0.12, h), cam_point(0.10, 0.78, h), 0.038, RED)
+        capsule_between(draw, cell, cam_point(-0.64, 0.12, h), cam_point(0.10, 0.12, h), 0.036, RED)
 
     for x in front_xs:
-        capsule_between(draw, cell, _cam(x, 0.78, 0.0), _cam(x, 0.78, height), 0.050, METAL)
-        capsule_between(draw, cell, _cam(x, 0.12, 0.0), _cam(x, 0.12, height), 0.042, METAL)
+        capsule_between(draw, cell, cam_point(x, 0.78, 0.0), cam_point(x, 0.78, height), 0.050, METAL)
+        capsule_between(draw, cell, cam_point(x, 0.12, 0.0), cam_point(x, 0.12, height), 0.042, METAL)
     for h in (0.20, 0.42, 0.64, 0.84):
-        capsule_between(draw, cell, _cam(-0.64, 0.78, h), _cam(0.10, 0.78, h), 0.042, RED)
-    capsule_between(draw, cell, _cam(-0.64, 0.12, height), _cam(-0.64, 0.78, height), 0.038, METAL)
-    capsule_between(draw, cell, _cam(0.10, 0.12, height), _cam(0.10, 0.78, height), 0.038, METAL)
+        capsule_between(draw, cell, cam_point(-0.64, 0.78, h), cam_point(0.10, 0.78, h), 0.042, RED)
+    capsule_between(draw, cell, cam_point(-0.64, 0.12, height), cam_point(-0.64, 0.78, height), 0.038, METAL)
+    capsule_between(draw, cell, cam_point(0.10, 0.12, height), cam_point(0.10, 0.78, height), 0.038, METAL)
 
 
 def recipe_sandpit(draw, box):
@@ -597,109 +475,77 @@ def recipe_sandpit(draw, box):
 def recipe_spring_rider(draw, box):
     cell = Cell.from_box(box)
     scene_contact_shadow(draw, cell, footprint_width=0.82, feet_y=0.72)
-    blob(draw, cell, _cam(0.00, 0.54, 0.0), (0.32, 0.12), METAL)
+    blob(draw, cell, cam_point(0.00, 0.54, 0.0), (0.32, 0.12), METAL)
     coil = [
-        _cam(0.00, 0.54, 0.04),
-        _cam(0.12, 0.50, 0.14),
-        _cam(-0.12, 0.58, 0.24),
-        _cam(0.12, 0.50, 0.34),
-        _cam(-0.10, 0.58, 0.44),
-        _cam(0.00, 0.54, 0.50),
+        cam_point(0.00, 0.54, 0.04),
+        cam_point(0.12, 0.50, 0.14),
+        cam_point(-0.12, 0.58, 0.24),
+        cam_point(0.12, 0.50, 0.34),
+        cam_point(-0.10, 0.58, 0.44),
+        cam_point(0.00, 0.54, 0.50),
     ]
     for a, b in zip(coil, coil[1:]):
         capsule_between(draw, cell, a, b, 0.052, METAL)
 
     # 3/4 rider: chest and head face the camera, rump sits back-left.
-    blob(draw, cell, _cam(-0.10, 0.38, 0.54), (0.16, 0.12), RED)
-    blob(draw, cell, _cam(-0.24, 0.32, 0.50), (0.055, 0.04), RED)
+    blob(draw, cell, cam_point(-0.10, 0.38, 0.54), (0.16, 0.12), RED)
+    blob(draw, cell, cam_point(-0.24, 0.32, 0.50), (0.055, 0.04), RED)
     _quad(
         draw,
         cell,
         [
-            _cam(-0.16, 0.36, 0.64),
-            _cam(0.12, 0.44, 0.64),
-            _cam(0.16, 0.74, 0.60),
-            _cam(-0.12, 0.66, 0.60),
+            cam_point(-0.16, 0.36, 0.64),
+            cam_point(0.12, 0.44, 0.64),
+            cam_point(0.16, 0.74, 0.60),
+            cam_point(-0.12, 0.66, 0.60),
         ],
         RED,
     )
-    blob(draw, cell, _cam(0.08, 0.70, 0.54), (0.18, 0.15), RED)
-    blob(draw, cell, _cam(0.02, 0.74, 0.50), (0.14, 0.10), RED)
-    capsule_between(draw, cell, _cam(0.04, 0.72, 0.58), _cam(0.02, 0.74, 0.80), 0.14, RED)
-    blob(draw, cell, _cam(0.00, 0.76, 0.88), (0.16, 0.14), RED)
-    blob(draw, cell, _cam(0.10, 0.82, 0.84), (0.08, 0.065), RED)
+    blob(draw, cell, cam_point(0.08, 0.70, 0.54), (0.18, 0.15), RED)
+    blob(draw, cell, cam_point(0.02, 0.74, 0.50), (0.14, 0.10), RED)
+    capsule_between(draw, cell, cam_point(0.04, 0.72, 0.58), cam_point(0.02, 0.74, 0.80), 0.14, RED)
+    blob(draw, cell, cam_point(0.00, 0.76, 0.88), (0.16, 0.14), RED)
+    blob(draw, cell, cam_point(0.10, 0.82, 0.84), (0.08, 0.065), RED)
     poly(
         draw,
         cell,
-        [_cam(-0.10, 0.70, 0.98), _cam(-0.06, 0.74, 1.10), _cam(0.02, 0.76, 0.96)],
+        [cam_point(-0.10, 0.70, 0.98), cam_point(-0.06, 0.74, 1.10), cam_point(0.02, 0.76, 0.96)],
         RED,
         smooth=False,
     )
     poly(
         draw,
         cell,
-        [_cam(0.06, 0.76, 0.98), _cam(0.12, 0.80, 1.08), _cam(0.18, 0.82, 0.94)],
+        [cam_point(0.06, 0.76, 0.98), cam_point(0.12, 0.80, 1.08), cam_point(0.18, 0.82, 0.94)],
         RED,
         smooth=False,
     )
-    blob(draw, cell, _cam(-0.05, 0.78, 0.88), 0.028, INK, outline=False)
-    blob(draw, cell, _cam(0.06, 0.82, 0.86), 0.028, INK, outline=False)
-    capsule_between(draw, cell, _cam(-0.12, 0.78, 0.66), _cam(-0.16, 0.82, 0.82), 0.036, YELLOW)
-    capsule_between(draw, cell, _cam(0.08, 0.82, 0.64), _cam(0.12, 0.86, 0.80), 0.036, YELLOW)
+    blob(draw, cell, cam_point(-0.05, 0.78, 0.88), 0.028, INK, outline=False)
+    blob(draw, cell, cam_point(0.06, 0.82, 0.86), 0.028, INK, outline=False)
+    capsule_between(draw, cell, cam_point(-0.12, 0.78, 0.66), cam_point(-0.16, 0.82, 0.82), 0.036, YELLOW)
+    capsule_between(draw, cell, cam_point(0.08, 0.82, 0.64), cam_point(0.12, 0.86, 0.80), 0.036, YELLOW)
     _quad(
         draw,
         cell,
         [
-            _cam(-0.14, 0.44, 0.68),
-            _cam(0.12, 0.52, 0.68),
-            _cam(0.14, 0.74, 0.68),
-            _cam(-0.12, 0.66, 0.68),
+            cam_point(-0.14, 0.44, 0.68),
+            cam_point(0.12, 0.52, 0.68),
+            cam_point(0.14, 0.74, 0.68),
+            cam_point(-0.12, 0.66, 0.68),
         ],
         YELLOW,
     )
 
 
 def _shadow_at(draw, cell, x, z, footprint_width, tight=False, h=0.0):
-    sx, sy = _cam(x, z, h)
+    sx, sy = cam_point(x, z, h)
     scene_contact_shadow(draw, cell, footprint_width=footprint_width, feet_y=sy, feet_x=sx, tight=tight)
-
-
-def _shirt_side(shirt):
-    return tuple(max(0, channel - 28) for channel in shirt)
-
-
-def _turned_head(draw, cell, x, z, h, scale, hair, cap=None):
-    """3/4 head turned toward the children on the right, not a front ID photo."""
-    blob(draw, cell, _cam(x - 0.12 * scale, z - 0.04, h), 0.046 * scale, SKIN)
-    blob(draw, cell, _cam(x, z, h), (0.17 * scale, 0.16 * scale), SKIN)
-    blob(draw, cell, _cam(x + 0.125 * scale, z + 0.07, h - 0.018), (0.046 * scale, 0.036 * scale), SKIN)
-    blob(draw, cell, _cam(x - 0.03 * scale, z - 0.02, h + 0.10 * scale), (0.16 * scale, 0.08 * scale), hair, outline=False)
-    blob(draw, cell, _cam(x - 0.11 * scale, z - 0.05, h + 0.02), (0.075 * scale, 0.10 * scale), hair, outline=False)
-    if cap is not None:
-        blob(draw, cell, _cam(x - 0.02, z, h + 0.13 * scale), (0.175 * scale, 0.075 * scale), cap)
-        blob(draw, cell, _cam(x + 0.11 * scale, z + 0.07, h + 0.09 * scale), (0.085 * scale, 0.038 * scale), cap)
-    blob(draw, cell, _cam(x + 0.015 * scale, z + 0.045, h + 0.018), 0.020 * scale, INK, outline=False)
-    blob(draw, cell, _cam(x + 0.070 * scale, z + 0.062, h + 0.006), 0.018 * scale, INK, outline=False)
-    blob(draw, cell, _cam(x + 0.050 * scale, z + 0.072, h - 0.058), (0.032 * scale, 0.014 * scale), INK, outline=False)
-
-
-def _draw_kid_torso(draw, cell, p, shirt, scale=1.0):
-    """Rounded 3/4 chest: darker flank plus a taller front, not a flat board."""
-    side = _shirt_side(shirt)
-    blob(draw, cell, p(-0.10 * scale, 0.40, 0.42 * scale), (0.13 * scale, 0.16 * scale), side)
-    capsule_between(
-        draw,
-        cell,
-        p(-0.02 * scale, 0.50, 0.54 * scale),
-        p(0.02 * scale, 0.54, 0.30 * scale),
-        0.34 * scale,
-        shirt,
-    )
-    blob(draw, cell, p(0.04 * scale, 0.56, 0.42 * scale), (0.16 * scale, 0.15 * scale), shirt)
 
 
 def recipe_kid(draw, box):
     """Card 1 Kid kneels in the sandpit, reaching into the sand."""
+    from ..parts.scene_person import paint_scene_torso, paint_turned_head
+
     cell = Cell.from_box(box)
     # Locked placement puts the cell in front of the pit; sand contact is the camera height.
     # 0.42 only lifted the head onto the rim. Knees, hands, and the contact
@@ -707,7 +553,7 @@ def recipe_kid(draw, box):
     sand = 1.12
 
     def p(x, z, h):
-        return _cam(x, z, h + sand)
+        return cam_point(x, z, h + sand)
 
     _shadow_at(draw, cell, -0.06, 0.54, 0.98, tight=True, h=sand)
 
@@ -720,24 +566,26 @@ def recipe_kid(draw, box):
     capsule_between(draw, cell, p(-0.16, 0.46, 0.05), p(-0.12, 0.46, 0.28), 0.15, BLUE)
     capsule_between(draw, cell, p(0.12, 0.58, 0.05), p(0.06, 0.52, 0.28), 0.16, BLUE)
 
-    _draw_kid_torso(draw, cell, p, SHIRT_KID, 1.00)
+    paint_scene_torso(draw, cell, p, SHIRT_KID, 1.00)
     capsule_between(draw, cell, p(-0.18, 0.44, 0.38), p(-0.22, 0.58, 0.06), 0.082, SKIN)
     capsule_between(draw, cell, p(0.14, 0.56, 0.36), p(0.20, 0.66, 0.05), 0.088, SKIN)
     blob(draw, cell, p(-0.24, 0.60, 0.05), 0.062, SKIN)
     blob(draw, cell, p(0.22, 0.68, 0.04), 0.068, SKIN)
     capsule_between(draw, cell, p(0.00, 0.50, 0.54), p(0.06, 0.56, 0.64), 0.090, SKIN)
-    _turned_head(draw, cell, 0.10, 0.58, 0.74 + sand, 1.22, HAIR)
+    paint_turned_head(draw, cell, 0.10, 0.58, 0.74 + sand, 1.22, HAIR)
 
 
 def recipe_kid_carousel(draw, box):
     """Card 2 Kid sits astride a carousel horse; seat height is the contact."""
+    from ..parts.scene_person import paint_scene_torso, paint_turned_head
+
     cell = Cell.from_box(box)
     # Seat contact, not the path. Camera height places the rider onto the horse
     # in the composed card. Local +x sits the body on the nearer blue horse.
     seat = 1.70
 
     def p(x, z, h):
-        return _cam(x, z, h + seat)
+        return cam_point(x, z, h + seat)
 
     # Far leg hangs on the left of the horse; near leg hangs on the right.
     capsule_between(draw, cell, p(-0.10, 0.42, 0.28), p(-0.30, 0.38, 0.12), 0.13, BLUE)
@@ -747,24 +595,26 @@ def recipe_kid_carousel(draw, box):
     capsule_between(draw, cell, p(0.32, 0.68, 0.10), p(0.30, 0.70, 0.00), 0.12, BLUE)
     blob(draw, cell, p(0.30, 0.70, -0.02), 0.060, SKIN)
 
-    _draw_kid_torso(draw, cell, p, SHIRT_KID, 1.02)
+    paint_scene_torso(draw, cell, p, SHIRT_KID, 1.02)
     capsule_between(draw, cell, p(-0.14, 0.42, 0.46), p(-0.04, 0.52, 0.36), 0.080, SKIN)
     capsule_between(draw, cell, p(0.12, 0.58, 0.44), p(0.26, 0.72, 0.36), 0.088, SKIN)
     blob(draw, cell, p(-0.02, 0.54, 0.36), 0.054, SKIN)
     blob(draw, cell, p(0.28, 0.74, 0.36), 0.058, SKIN)
     capsule_between(draw, cell, p(-0.02, 0.50, 0.58), p(0.02, 0.54, 0.70), 0.090, SKIN)
-    _turned_head(draw, cell, 0.04, 0.54, 0.80 + seat, 1.26, HAIR)
+    paint_turned_head(draw, cell, 0.04, 0.54, 0.80 + seat, 1.26, HAIR)
 
 
 def recipe_kid_slide(draw, box):
     """Card 1 Kid sits on the chute and faces down the slide."""
+    from ..parts.scene_person import paint_scene_torso, paint_turned_head
+
     cell = Cell.from_box(box)
     # The locked cell sits in front of the slide; camera height places the
     # seated body onto the chute in the composed card.
     chute = 1.28
 
     def p(x, z, h):
-        return _cam(x, z, h + chute)
+        return cam_point(x, z, h + chute)
 
     # Seat on the chute, legs pointing down the near end and spread for a sit.
     capsule_between(draw, cell, p(-0.06, 0.42, 0.22), p(-0.28, 0.58, 0.10), 0.13, BLUE)
@@ -775,24 +625,26 @@ def recipe_kid_slide(draw, box):
     blob(draw, cell, p(0.32, 0.76, 0.00), 0.058, BLUE)
     blob(draw, cell, p(0.02, 0.52, 0.22), (0.18, 0.10), BLUE)
 
-    _draw_kid_torso(draw, cell, p, SHIRT_KID, 1.00)
+    paint_scene_torso(draw, cell, p, SHIRT_KID, 1.00)
     capsule_between(draw, cell, p(-0.14, 0.42, 0.42), p(-0.22, 0.50, 0.26), 0.078, SKIN)
     capsule_between(draw, cell, p(0.12, 0.56, 0.40), p(0.22, 0.66, 0.26), 0.084, SKIN)
     blob(draw, cell, p(-0.24, 0.52, 0.26), 0.052, SKIN)
     blob(draw, cell, p(0.24, 0.68, 0.26), 0.056, SKIN)
     capsule_between(draw, cell, p(0.00, 0.50, 0.56), p(0.04, 0.56, 0.68), 0.088, SKIN)
     # Head looks down the chute, toward the near camera.
-    _turned_head(draw, cell, 0.06, 0.62, 0.78 + chute, 1.22, HAIR)
+    paint_turned_head(draw, cell, 0.06, 0.62, 0.78 + chute, 1.22, HAIR)
 
 
 def recipe_kid_swing(draw, box):
     """Card 1 Kid sits on the swing seat with both hands on the chains."""
+    from ..parts.scene_person import paint_scene_torso, paint_turned_head
+
     cell = Cell.from_box(box)
     # Seat contact. Camera height places the child onto the swing in the composed card.
     seat = 1.14
 
     def p(x, z, h):
-        return _cam(x, z, h + seat)
+        return cam_point(x, z, h + seat)
 
     # Legs bend forward from the seat: knees toward the camera, shins hanging down.
     capsule_between(draw, cell, p(-0.04, 0.50, 0.20), p(-0.10, 0.74, 0.12), 0.09, BLUE)
@@ -804,131 +656,98 @@ def recipe_kid_swing(draw, box):
     blob(draw, cell, p(0.04, 0.54, 0.20), (0.10, 0.05), BLUE)
 
     def p_torso(x, z, h):
-        return _cam(x + 0.06, z, h + seat)
+        return cam_point(x + 0.06, z, h + seat)
 
-    _draw_kid_torso(draw, cell, p_torso, SHIRT_KID, 0.70)
+    paint_scene_torso(draw, cell, p_torso, SHIRT_KID, 0.70)
     # Hands grip the chains beside the seat; keep them below the head.
     capsule_between(draw, cell, p(-0.04, 0.48, 0.32), p(-0.14, 0.52, 0.38), 0.050, SKIN)
     capsule_between(draw, cell, p(0.14, 0.58, 0.30), p(0.18, 0.54, 0.38), 0.074, SKIN)
     blob(draw, cell, p(-0.14, 0.52, 0.38), 0.046, SKIN)
     blob(draw, cell, p(0.18, 0.54, 0.38), 0.056, SKIN)
     capsule_between(draw, cell, p(0.04, 0.52, 0.44), p(0.06, 0.54, 0.54), 0.068, SKIN)
-    _turned_head(draw, cell, 0.06, 0.54, 0.62 + seat, 1.20, HAIR)
+    paint_turned_head(draw, cell, 0.06, 0.54, 0.62 + seat, 1.20, HAIR)
     blob(draw, cell, p(-0.16, 0.48, 0.66), (0.09, 0.05), HAIR)
 
 
-def _draw_watcher(draw, box, shirt, hair, cap=None):
-    """Standing 3/4 watcher with a rounded chest, skin arms, and separate legs."""
-    cell = Cell.from_box(box)
-    # Shift the joined body right so the keeper stays off the card-2 path sample.
-    dx = 0.12
-
-    def w(x, z, h=0.0):
-        return _cam(x + dx, z, h)
-
-    _shadow_at(draw, cell, -0.02 + dx, 0.52, 0.68)
-    side = _shirt_side(shirt)
-
-    # Far leg starts at the hip of the joined torso; the nearer leg steps forward.
-    capsule_between(draw, cell, w(-0.06, 0.46, 0.40), w(-0.12, 0.38, 0.03), 0.096, PANTS)
-    blob(draw, cell, w(-0.12, 0.38, 0.02), (0.054, 0.028), PANTS)
-    capsule_between(draw, cell, w(0.04, 0.60, 0.40), w(0.10, 0.72, 0.02), 0.138, PANTS)
-    blob(draw, cell, w(0.10, 0.72, 0.02), (0.092, 0.048), PANTS)
-
-    # Far arm sits behind the flank and stays a skin limb.
-    capsule_between(draw, cell, w(-0.16, 0.36, 0.54), w(-0.24, 0.28, 0.42), 0.068, SKIN)
-    blob(draw, cell, w(-0.26, 0.26, 0.38), 0.040, SKIN)
-
-    # One torso: darker far side, then a front chest that overlaps the join.
-    blob(draw, cell, w(-0.10, 0.44, 0.58), (0.18, 0.25), side)
-    capsule_between(draw, cell, w(-0.08, 0.46, 0.76), w(-0.04, 0.50, 0.40), 0.30, side)
-    capsule_between(draw, cell, w(0.02, 0.52, 0.78), w(0.06, 0.56, 0.40), 0.48, shirt)
-    blob(draw, cell, w(0.06, 0.56, 0.60), (0.22, 0.22), shirt)
-    # Cover the inner outlines so the side fill meets the chest fill.
-    blob(draw, cell, w(-0.08, 0.46, 0.58), (0.14, 0.22), side, outline=False)
-    capsule_between(draw, cell, w(-0.06, 0.48, 0.74), w(-0.01, 0.52, 0.42), 0.18, side, outline=False)
-    blob(draw, cell, w(0.04, 0.54, 0.60), (0.16, 0.18), shirt, outline=False)
-    capsule_between(draw, cell, w(0.06, 0.58, 0.54), w(0.16, 0.70, 0.38), 0.082, SKIN)
-    blob(draw, cell, w(0.18, 0.72, 0.34), 0.062, SKIN)
-    capsule_between(draw, cell, w(-0.02, 0.48, 0.72), w(0.02, 0.54, 0.88), 0.10, SKIN)
-    _turned_head(draw, cell, 0.02 + dx, 0.54, 0.94, 1.18, hair, cap=cap)
-
-
 def recipe_parent(draw, box):
-    _draw_watcher(draw, box, SHIRT_PARENT, HAIR)
+    from ..parts.scene_person import paint_scene_watcher
+
+    paint_scene_watcher(draw, box, SHIRT_PARENT, HAIR)
 
 
 def recipe_playground_keeper(draw, box):
-    _draw_watcher(draw, box, SHIRT_KEEPER, (48, 88, 56), cap=(48, 88, 56))
+    from ..parts.scene_person import paint_scene_watcher
+
+    paint_scene_watcher(draw, box, SHIRT_KEEPER, (48, 88, 56), cap=(48, 88, 56))
 
 
 def _carousel_horse(draw, cell, x, z, fill, scale=1.0):
     s = scale
-    capsule_between(draw, cell, _cam(x, z, 0.10), _cam(x, z, 0.74), 0.024, METAL)
+    capsule_between(draw, cell, cam_point(x, z, 0.10), cam_point(x, z, 0.74), 0.024, METAL)
     # Body runs far-to-near so the chest faces the camera instead of a side silhouette.
     capsule_between(
         draw,
         cell,
-        _cam(x - 0.06 * s, z - 0.18 * s, 0.30),
-        _cam(x - 0.07 * s, z - 0.18 * s, 0.14),
+        cam_point(x - 0.06 * s, z - 0.18 * s, 0.30),
+        cam_point(x - 0.07 * s, z - 0.18 * s, 0.14),
         0.024 * s,
         fill,
     )
     capsule_between(
         draw,
         cell,
-        _cam(x + 0.06 * s, z - 0.16 * s, 0.30),
-        _cam(x + 0.06 * s, z - 0.16 * s, 0.14),
+        cam_point(x + 0.06 * s, z - 0.16 * s, 0.30),
+        cam_point(x + 0.06 * s, z - 0.16 * s, 0.14),
         0.024 * s,
         fill,
     )
-    blob(draw, cell, _cam(x + 0.00 * s, z - 0.18 * s, 0.36), (0.12 * s, 0.08 * s), fill)
-    blob(draw, cell, _cam(x - 0.08 * s, z - 0.20 * s, 0.40), (0.045 * s, 0.03 * s), fill)
+    blob(draw, cell, cam_point(x + 0.00 * s, z - 0.18 * s, 0.36), (0.12 * s, 0.08 * s), fill)
+    blob(draw, cell, cam_point(x - 0.08 * s, z - 0.20 * s, 0.40), (0.045 * s, 0.03 * s), fill)
     _quad(
         draw,
         cell,
         [
-            _cam(x - 0.09 * s, z - 0.18 * s, 0.44),
-            _cam(x + 0.09 * s, z - 0.16 * s, 0.44),
-            _cam(x + 0.10 * s, z + 0.12 * s, 0.36),
-            _cam(x - 0.08 * s, z + 0.10 * s, 0.36),
+            cam_point(x - 0.09 * s, z - 0.18 * s, 0.44),
+            cam_point(x + 0.09 * s, z - 0.16 * s, 0.44),
+            cam_point(x + 0.10 * s, z + 0.12 * s, 0.36),
+            cam_point(x - 0.08 * s, z + 0.10 * s, 0.36),
         ],
         fill,
     )
-    blob(draw, cell, _cam(x + 0.01 * s, z + 0.14 * s, 0.34), (0.16 * s, 0.12 * s), fill)
+    blob(draw, cell, cam_point(x + 0.01 * s, z + 0.14 * s, 0.34), (0.16 * s, 0.12 * s), fill)
     capsule_between(
         draw,
         cell,
-        _cam(x - 0.06 * s, z + 0.12 * s, 0.28),
-        _cam(x - 0.07 * s, z + 0.14 * s, 0.10),
+        cam_point(x - 0.06 * s, z + 0.12 * s, 0.28),
+        cam_point(x - 0.07 * s, z + 0.14 * s, 0.10),
         0.032 * s,
         fill,
     )
     capsule_between(
         draw,
         cell,
-        _cam(x + 0.07 * s, z + 0.16 * s, 0.28),
-        _cam(x + 0.08 * s, z + 0.18 * s, 0.10),
+        cam_point(x + 0.07 * s, z + 0.16 * s, 0.28),
+        cam_point(x + 0.08 * s, z + 0.18 * s, 0.10),
         0.032 * s,
         fill,
     )
     capsule_between(
         draw,
         cell,
-        _cam(x + 0.01 * s, z + 0.14 * s, 0.40),
-        _cam(x + 0.02 * s, z + 0.20 * s, 0.56),
+        cam_point(x + 0.01 * s, z + 0.14 * s, 0.40),
+        cam_point(x + 0.02 * s, z + 0.20 * s, 0.56),
         0.060 * s,
         fill,
     )
-    blob(draw, cell, _cam(x + 0.02 * s, z + 0.22 * s, 0.58), (0.12 * s, 0.10 * s), fill)
-    blob(draw, cell, _cam(x + 0.05 * s, z + 0.28 * s, 0.54), (0.07 * s, 0.05 * s), fill)
+    blob(draw, cell, cam_point(x + 0.02 * s, z + 0.22 * s, 0.58), (0.12 * s, 0.10 * s), fill)
+    blob(draw, cell, cam_point(x + 0.05 * s, z + 0.28 * s, 0.54), (0.07 * s, 0.05 * s), fill)
     poly(
         draw,
         cell,
         [
-            _cam(x - 0.06 * s, z + 0.18 * s, 0.64),
-            _cam(x - 0.04 * s, z + 0.20 * s, 0.76),
-            _cam(x + 0.02 * s, z + 0.22 * s, 0.62),
+            cam_point(x - 0.06 * s, z + 0.18 * s, 0.64),
+            cam_point(x - 0.04 * s, z + 0.20 * s, 0.76),
+            cam_point(x + 0.02 * s, z + 0.22 * s, 0.62),
         ],
         fill,
         smooth=False,
@@ -937,31 +756,31 @@ def _carousel_horse(draw, cell, x, z, fill, scale=1.0):
         draw,
         cell,
         [
-            _cam(x + 0.04 * s, z + 0.20 * s, 0.64),
-            _cam(x + 0.08 * s, z + 0.22 * s, 0.76),
-            _cam(x + 0.12 * s, z + 0.24 * s, 0.62),
+            cam_point(x + 0.04 * s, z + 0.20 * s, 0.64),
+            cam_point(x + 0.08 * s, z + 0.22 * s, 0.76),
+            cam_point(x + 0.12 * s, z + 0.24 * s, 0.62),
         ],
         fill,
         smooth=False,
     )
-    blob(draw, cell, _cam(x - 0.03 * s, z + 0.24 * s, 0.59), 0.024 * s, INK, outline=False)
-    blob(draw, cell, _cam(x + 0.06 * s, z + 0.27 * s, 0.57), 0.024 * s, INK, outline=False)
+    blob(draw, cell, cam_point(x - 0.03 * s, z + 0.24 * s, 0.59), 0.024 * s, INK, outline=False)
+    blob(draw, cell, cam_point(x + 0.06 * s, z + 0.27 * s, 0.57), 0.024 * s, INK, outline=False)
 
 
 def paint_carousel_canopy(draw, box):
     cell = Cell.from_box(box)
     # Darker rim first, then the lit top, so the canopy is seen from above.
-    blob(draw, cell, _cam(0.00, 0.52, 0.78), (0.76, 0.25), RED_DARK)
-    blob(draw, cell, _cam(0.00, 0.52, 0.86), (0.64, 0.19), RED)
-    blob(draw, cell, _cam(0.00, 0.52, 0.92), (0.20, 0.09), YELLOW)
+    blob(draw, cell, cam_point(0.00, 0.52, 0.78), (0.76, 0.25), RED_DARK)
+    blob(draw, cell, cam_point(0.00, 0.52, 0.86), (0.64, 0.19), RED)
+    blob(draw, cell, cam_point(0.00, 0.52, 0.92), (0.20, 0.09), YELLOW)
 
 
 def recipe_carousel(draw, box):
     cell = Cell.from_box(box)
     scene_contact_shadow(draw, cell, footprint_width=0.90, feet_y=0.68, tight=True)
-    blob(draw, cell, _cam(0.00, 0.52, 0.02), (0.76, 0.24), WOOD)
-    blob(draw, cell, _cam(0.00, 0.52, 0.07), (0.68, 0.20), WOOD_DARK)
-    capsule_between(draw, cell, _cam(0.00, 0.52, 0.07), _cam(0.00, 0.52, 0.76), 0.058, METAL)
+    blob(draw, cell, cam_point(0.00, 0.52, 0.02), (0.76, 0.24), WOOD)
+    blob(draw, cell, cam_point(0.00, 0.52, 0.07), (0.68, 0.20), WOOD_DARK)
+    capsule_between(draw, cell, cam_point(0.00, 0.52, 0.07), cam_point(0.00, 0.52, 0.76), 0.058, METAL)
     _carousel_horse(draw, cell, -0.34, 0.44, YELLOW, scale=1.00)
     _carousel_horse(draw, cell, 0.22, 0.74, BLUE, scale=1.12)
     paint_carousel_canopy(draw, box)
@@ -992,7 +811,7 @@ def _track_rails(track, half_width):
 
 def _track_screen_rails(track, half_width):
     """Offset rails perpendicular to the projected track so width stays even."""
-    pts = [_cam(x, z, h) for x, z, h in track]
+    pts = [cam_point(x, z, h) for x, z, h in track]
     left = []
     right = []
     last = len(pts) - 1
@@ -1035,8 +854,8 @@ def recipe_roller_coaster(draw, box):
     ]
     far, near = _track_screen_rails(track, 0.11)
     for x, z, h in (track[0], track[3], track[5], track[8], track[9]):
-        capsule_between(draw, cell, _cam(x, z, 0.0), _cam(x, z, h), 0.046, WOOD)
-        blob(draw, cell, _cam(x, z, 0.0), (0.08, 0.04), WOOD_DARK)
+        capsule_between(draw, cell, cam_point(x, z, 0.0), cam_point(x, z, h), 0.046, WOOD)
+        blob(draw, cell, cam_point(x, z, 0.0), (0.08, 0.04), WOOD_DARK)
 
     # Paint the deck as short quads so climb, crest, and descent keep one width.
     for i in range(len(track) - 1):
@@ -1070,10 +889,10 @@ def recipe_roller_coaster(draw, box):
             draw,
             cell,
             [
-                _cam(x - 0.13, z - 0.10, h),
-                _cam(x + 0.13, z - 0.10, h),
-                _cam(x + 0.13, z + 0.12, h),
-                _cam(x - 0.13, z + 0.12, h),
+                cam_point(x - 0.13, z - 0.10, h),
+                cam_point(x + 0.13, z - 0.10, h),
+                cam_point(x + 0.13, z + 0.12, h),
+                cam_point(x - 0.13, z + 0.12, h),
             ],
             fill,
         )
@@ -1081,19 +900,18 @@ def recipe_roller_coaster(draw, box):
             draw,
             cell,
             [
-                _cam(x - 0.13, z + 0.12, h),
-                _cam(x + 0.13, z + 0.12, h),
-                _cam(x + 0.13, z + 0.12, h - 0.15),
-                _cam(x - 0.13, z + 0.12, h - 0.15),
+                cam_point(x - 0.13, z + 0.12, h),
+                cam_point(x + 0.13, z + 0.12, h),
+                cam_point(x + 0.13, z + 0.12, h - 0.15),
+                cam_point(x - 0.13, z + 0.12, h - 0.15),
             ],
             fill,
         )
-        blob(draw, cell, _cam(x, z + 0.02, h + 0.02), (0.048, 0.028), WHITE, outline=False)
+        blob(draw, cell, cam_point(x, z + 0.02, h + 0.02), (0.048, 0.028), WHITE, outline=False)
 
 
 SCENE_DRAWERS = {
     "item_slide": recipe_slide,
-    "item_slide_02": recipe_scene_ride_tap,
     "item_swing": recipe_swing,
     "item_seesaw": recipe_seesaw,
     "item_climbing_frame": recipe_climbing_frame,
@@ -1108,7 +926,6 @@ SCENE_DRAWERS = {
     "item_parent_02": recipe_parent,
     "item_carousel": recipe_carousel,
     "item_roller_coaster": recipe_roller_coaster,
-    "item_roller_coaster_02": recipe_scene_ride_tap,
     "item_playground_keeper": recipe_playground_keeper,
     "item_tree": recipe_scene_tree,
     "item_tree_02": recipe_scene_tree,
@@ -1119,37 +936,7 @@ SCENE_DRAWERS = {
     "item_cloud_03": recipe_scene_cloud,
     "item_cloud_04": recipe_scene_cloud,
     "item_grass": recipe_scene_grass,
-    "item_grass_left": recipe_scene_grass,
-    "item_grass_right": recipe_scene_grass,
-    "item_grass_bottom": recipe_scene_grass,
-    "item_grass_left_upper": recipe_scene_grass,
-    "item_grass_left_upper_02": recipe_scene_grass,
-    "item_grass_left_upper_03": recipe_scene_grass,
-    "item_grass_right_upper": recipe_scene_grass,
-    "item_grass_right_upper_02": recipe_scene_grass,
-    "item_grass_right_upper_03": recipe_scene_grass,
-    "item_grass_left_lower": recipe_scene_grass,
-    "item_grass_left_lower_02": recipe_scene_grass,
-    "item_grass_left_lower_03": recipe_scene_grass,
-    "item_grass_right_lower": recipe_scene_grass,
-    "item_grass_right_lower_02": recipe_scene_grass,
-    "item_grass_right_lower_03": recipe_scene_grass,
     "item_grass_02": recipe_scene_grass,
-    "item_grass_02_left": recipe_scene_grass,
-    "item_grass_02_right": recipe_scene_grass,
-    "item_grass_02_bottom": recipe_scene_grass,
-    "item_grass_02_left_upper": recipe_scene_grass,
-    "item_grass_02_left_upper_02": recipe_scene_grass,
-    "item_grass_02_left_upper_03": recipe_scene_grass,
-    "item_grass_02_right_upper": recipe_scene_grass,
-    "item_grass_02_right_upper_02": recipe_scene_grass,
-    "item_grass_02_right_upper_03": recipe_scene_grass,
-    "item_grass_02_left_lower": recipe_scene_grass,
-    "item_grass_02_left_lower_02": recipe_scene_grass,
-    "item_grass_02_left_lower_03": recipe_scene_grass,
-    "item_grass_02_right_lower": recipe_scene_grass,
-    "item_grass_02_right_lower_02": recipe_scene_grass,
-    "item_grass_02_right_lower_03": recipe_scene_grass,
     "item_sky": recipe_scene_sky,
     "item_sky_02": recipe_scene_sky,
 }

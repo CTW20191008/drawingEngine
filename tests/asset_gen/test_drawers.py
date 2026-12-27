@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class DrawerRegistryTests(unittest.TestCase):
+    def test_load_cards_reads_split_category_files(self):
+        cards = load_cards(cards_path())
+        self.assertEqual(len(cards), 54)
+        self.assertEqual([card["number"] for card in cards], [f"{n:03d}" for n in range(1, 55)])
+        self.assertEqual(cards[0]["cardId"], "card_color_01")
+        self.assertEqual(cards[-1]["cardId"], "card_scene_02")
+
     def test_every_ordinary_item_has_a_recipe(self):
         cards = load_cards(cards_path())
         missing = []
