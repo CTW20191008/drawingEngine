@@ -4,7 +4,7 @@ from .colors import COVER_SIZE, FILLS, INK, MAIN_SIZE, PANELS, PAPER, RENDER_SCA
 from .draw_common import box_px, mix, rounded_panel, sticker_circle
 from .draw_icons import DRAWERS
 from .paths import miniprogram_out
-from .scenes import SCENE_DRAWERS, paint_playground_backdrop, paint_playground_trees, scene_hotspots
+from .scenes import paint_scene
 
 
 def draw_frame(draw, size):
@@ -75,12 +75,7 @@ def draw_cover(card):
     return render_canvas(COVER_SIZE, paint)
 
 def _paint_scene(draw, size, card):
-    paint_playground_backdrop(draw, size)
-    paint_playground_trees(draw, size)
-    boxes = scene_hotspots(card["cardId"])
-    for item in card["items"]:
-        box = box_px(boxes[item["id"]], size)
-        SCENE_DRAWERS[item["id"]](draw, box)
+    paint_scene(draw, size, card["cardId"])
     draw_frame(draw, size)
 
 def draw_scene_main(card):

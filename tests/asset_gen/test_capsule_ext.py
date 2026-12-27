@@ -49,6 +49,61 @@ class CapsuleExtTests(unittest.TestCase):
         capsule_between(draw, cell, (-0.5, -0.5), (0.5, 0.5), 0.2, (200, 150, 120))
         self.assertEqual(draw.ops[0][0], "poly")
 
+    def _capsule_image(self, **kwargs):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (200, 200), (255, 255, 255))
+        cell = Cell.from_box((0, 0, 200, 200))
+        capsule_between(
+            ImageDraw.Draw(image),
+            cell,
+            (-0.4, -0.4),
+            (0.4, 0.4),
+            0.18,
+            (20, 20, 20),
+            outline=False,
+            **kwargs,
+        )
+        return image, cell
+
+    def _axis_sample(self, image, cell):
+        import math
+
+        x0, y0 = cell.map_point(-0.4, -0.4)
+        x1, y1 = cell.map_point(0.4, 0.4)
+        dx, dy = x1 - x0, y1 - y0
+        length = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / length, dy / length
+        nx, ny = -uy, ux
+
+        def filled(x, y):
+            ix, iy = int(round(x)), int(round(y))
+            if not (0 <= ix < 200 and 0 <= iy < 200):
+                return False
+            return image.getpixel((ix, iy))[0] < 80
+
+        def width_at(px, py):
+            return sum(1 for step in range(-30, 31) if filled(px + nx * step, py + ny * step))
+
+        beyond = sum(1 for step in range(1, 16) if filled(x1 + ux * step, y1 + uy * step))
+        mid = width_at((x0 + x1) / 2, (y0 + y1) / 2)
+        end = width_at(x1, y1)
+        return beyond, mid, end
+
+    def test_default_capsule_between_keeps_inward_caps(self):
+        image, cell = self._capsule_image()
+        beyond, mid, end = self._axis_sample(image, cell)
+        self.assertEqual(beyond, 0, beyond)
+        self.assertGreater(mid, 8, mid)
+        self.assertLess(end, mid * 0.45, (end, mid))
+
+    def test_outward_capsule_end_extends_beyond_the_shaft(self):
+        image, cell = self._capsule_image(outward=True)
+        beyond, mid, end = self._axis_sample(image, cell)
+        self.assertGreater(beyond, 4, beyond)
+        self.assertGreater(mid, 8, mid)
+        self.assertGreater(end, mid * 0.70, (end, mid))
+
     def test_bent_limb_draws_join_and_segments(self):
         draw = _Draw()
         cell = Cell.from_box((0, 0, 100, 100))

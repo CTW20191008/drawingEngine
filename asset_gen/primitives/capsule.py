@@ -4,27 +4,32 @@ from .base import outline_style
 from .blob import blob
 
 
-def _stadium_points(x0, y0, x1, y1, half_t, cap_steps=10):
-    """Pixel polygon for a stadium from (x0,y0) to (x1,y1)."""
+def _stadium_points(x0, y0, x1, y1, half_t, cap_steps=10, outward=False):
+    """Pixel polygon for a stadium from (x0,y0) to (x1,y1).
+
+    Default caps keep the historical inward sweep used by ordinary cards.
+    ``outward=True`` sweeps each cap beyond the shaft, which scene limbs need.
+    """
     dx, dy = x1 - x0, y1 - y0
     length = math.hypot(dx, dy) or 1.0
     ux, uy = dx / length, dy / length
     nx, ny = -uy, ux
     pts = []
+    sweep = -1.0 if outward else 1.0
     # Left edge start → end
     pts.append((x0 + nx * half_t, y0 + ny * half_t))
     pts.append((x1 + nx * half_t, y1 + ny * half_t))
     # Cap at end
     base = math.atan2(ny, nx)
     for i in range(1, cap_steps):
-        a = base + math.pi * i / cap_steps
+        a = base + sweep * math.pi * i / cap_steps
         pts.append((x1 + math.cos(a) * half_t, y1 + math.sin(a) * half_t))
     # Right edge end → start
     pts.append((x1 - nx * half_t, y1 - ny * half_t))
     pts.append((x0 - nx * half_t, y0 - ny * half_t))
     # Cap at start
     for i in range(1, cap_steps):
-        a = base + math.pi + math.pi * i / cap_steps
+        a = base + math.pi + sweep * math.pi * i / cap_steps
         pts.append((x0 + math.cos(a) * half_t, y0 + math.sin(a) * half_t))
     return pts
 
@@ -69,13 +74,13 @@ def capsule(draw, cell, center, length, thickness, fill, outline=True, axis="x",
     _draw_stadium(draw, pts, fill, color, width)
 
 
-def capsule_between(draw, cell, p0, p1, thickness, fill, outline=True):
+def capsule_between(draw, cell, p0, p1, thickness, fill, outline=True, outward=False):
     """Stadium from normalized point ``p0`` to ``p1`` (supports diagonals)."""
     x0, y0 = cell.map_point(p0[0], p0[1])
     x1, y1 = cell.map_point(p1[0], p1[1])
     half_t = cell.map_radius(thickness / 2)
     color, width = outline_style(cell, fill, outline)
-    pts = _stadium_points(x0, y0, x1, y1, half_t)
+    pts = _stadium_points(x0, y0, x1, y1, half_t, outward=outward)
     _draw_stadium(draw, pts, fill, color, width)
 
 
